@@ -1,34 +1,67 @@
-# 按需阅读：校验脚本
+# 按需阅读：校验脚本、看板与 CI 运维参考
 
-> SKILL §6 的展开。接入 CI 时对照；本地轻量使用时跳过。
+> 所有脚本基于本机 Node 24 原生运行（零外部 npm 依赖），共享 `scripts/note-core.mjs` 单源解析内核。从**宿主项目根目录**调用，默认操作当前工作区下的 `docs/decisions/`。
 
-## 检查脚本（均为 tsx，零新增依赖，均可 `npx tsx` 独立运行）
+## 1. 核心校验与归档脚本
 
-1. **`verify-agent-note-tree`**（`scripts/agent-note-tree.ts` + `scripts/verify-agent-note-tree.ts`）
-   - 校验 lifecycle 封闭集 `proposed/implemented/rejected` + `archived`、class 封闭集 6 个、路径深度 `{lifecycle}/{class}/file.md`、文件名 `yyyy-mm-dd-topic.md`、禁止 `INDEX.md`、活跃笔记内部相对 Markdown 链接有效性。
+将 `<skill-dir>` 替换为本 Skill 实际安装目录：
 
-2. **`verify-agent-note-format`**（`scripts/verify-agent-note-format.ts`）
-   - 头部：第 1 行 `# Agent Note:` 标题（半角/全角冒号都收，中文输入法常打出全角）、第 2/4 行空行、第 3 行 `Status:` 与 lifecycle 一致且全篇唯一。
-   - 骨架：首节必须 `## Problem`/`## 问题`；per-lifecycle 必需节匹配中英别名（`## Decision`/`## 决策`、`## Consequences`/`## 后果` 等；`## Decision（说明）` 这类括号后缀会先剥掉再匹配）；`implemented` 禁用提案式标题（`## Proposal`/`## Plan`/`## Migration plan`/`## Acceptance criteria` 及其中文别名）。现在时是散文纪律，不扫正文。
-   - 备选方案：`## Alternatives considered` / `## 备选方案` / `## 已考虑的替代方案` 等别名必写。脚本不检查「不做/复用」档，也不接受占位注释豁免。
-   - 兼容：CRLF/BOM 自动归一。
+```sh
+# 1. 目录树与内部相对链接校验（若 docs/decisions 不存在则报错退出 1）
+node "<skill-dir>/scripts/verify-agent-note-tree.ts"
 
-3. **`verify-archived`**（`scripts/verify-archived-agent-notes.ts`，标配）
-   - 每篇归档：头部布局逐行校验（L3 `Status: implemented` / L4 `Archived: YYYY-MM-DD` 紧邻 / L5 空行）。不承认 `Superseded-by:` 字段。
-   - `archived/manifest.json`：每个文件有封印条目、每条目有对应文件、sha256 与磁盘内容一致（冻结 = 不可篡改的机械含义）。
-   - append-only：有 git 时与基线 ref 的 manifest 逐条对比（env `AGENT_NOTE_ARCHIVE_BASE_REF`，本地默认 HEAD）。CI 必须指向变更前的 commit（本仓库 workflow：PR 用 `pull_request.base.sha`，push 用 `github.event.before`），用 HEAD 等于没查。已封印条目被改/删即报错；**无 git 自动降级**为哈希自校验并打印提示——不用 git 一样能跑，只是少了版本基线对照。
-   - `--write`：先证明既有封印未变，再为未封印文件追加封印（历史语料补齐用这个）。
+# 2. 头块、中英章节骨架、禁用提案标题与备选节校验
+node "<skill-dir>/scripts/verify-agent-note-format.ts"
 
-4. **`check-note-anchors`**（`scripts/check-note-anchors.ts`，软报告，退出码恒 0，**不进 CI**）
-   - 扫描源码（env `AGENT_NOTE_CODE_ROOT` 指定根，默认 cwd；自动跳过 node_modules/.git/dist 等）里的 `// Note:` / `# Note:` 物理锚点：报告悬空锚点、没有锚点指向的 implemented 笔记、缺路径的锚点行。宿主没用锚点就不必跑。
+# 3. 归档区头部布局、manifest.json SHA-256 封印与 Git 基线只增不改校验
+node "<skill-dir>/scripts/verify-archived-agent-notes.ts"
 
-## 接入建议
+# 4. 补封印（仅用于导入尚未生成 manifest.json 的历史归档笔记）
+node "<skill-dir>/scripts/verify-archived-agent-notes.ts" --write
 
-- 轻量（个人/无 git）：前两个脚本即可，归档封印在第一次归档后自然生效。
-- 完整（团队）：`npm run verify-notes` 三线串进 CI，失败即红（本 Skill 的 `templates/verify-notes.yml` 可作模板，复制到宿主根目录 `.github/workflows/` 并核对脚本路径后启用）。
+# 5. 无损归档（前置校验 manifest 与既有封印，原样保留原文件 CRLF/LF、BOM 与正文）
+node "<skill-dir>/scripts/archive-agent-note.ts" docs/decisions/implemented/<class>/<file>.md \
+  [--superseded-by docs/decisions/implemented/<class>/<new-note>.md]
 
-三个校验脚本方法上来自 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)，按通用中文单语宿主裁过：无双语三件套、无 DSH 迁仓豁免。锚点体检是可选软报告，不是 DSH 门禁。
+# 6. 源码反向锚点软体检（退出码恒 0，不进 CI）
+node "<skill-dir>/scripts/check-note-anchors.ts"
+```
 
-## 脚本路径
+宿主项目可在 `package.json` 中配置快捷入口：
 
-本文的 `scripts/` 相对于 Skill 安装目录。运行命令时保持当前目录为宿主项目根目录，并使用实际 Skill 路径调用脚本；安装本身不会创建宿主 npm scripts。
+```json
+{
+  "scripts": {
+    "verify-notes": "node <skill-dir>/scripts/verify-agent-note-tree.ts && node <skill-dir>/scripts/verify-agent-note-format.ts && node <skill-dir>/scripts/verify-archived-agent-notes.ts"
+  }
+}
+```
+
+## 2. 环境变量与免疫规则
+
+- `AGENT_NOTE_ROOT`：覆盖默认的 `docs/decisions` 路径（相对宿主 cwd 或绝对路径）。所有校验、归档、看板打包与锚点扫描脚本均识别该变量。
+- `AGENT_NOTE_ARCHIVE_BASE_REF`：`verify-archived-agent-notes.ts` 对比 `archived/manifest.json` 的 Git 基线引用（本地默认 `HEAD`）。若显式传入不可解析的 commit/ref（如浅克隆未拉取 base commit 或拼写错误），脚本会直接报错退出 `1`；新分支首次推送的全零 SHA（`0000...`）与非 Git 目录会自动打印提示并仅执行磁盘哈希自校验。
+- `AGENT_NOTE_CODE_ROOT`：`check-note-anchors.ts` 扫描源码的根目录（默认宿主 cwd）。仅识别 `Agent Note:` 或同行/相邻注释行指向决策路径的 `Note:` 锚点，普通英文 `// Note:` 注释不会误报。
+- **语法免疫**：围栏代码块（```` ``` ````、`~~~` 及四反引号嵌套）、行内反引号代码（如 `` `<!--` ``、`` `[示例](a.md)` ``）与 HTML 注释内的标题或链接均不触发误判。
+
+## 3. 工程决策看板（`build-board.ts`）
+
+看板前端与 CLI 共用同一份 `scripts/note-core.mjs` 解析与渲染源码，零外网字体请求，纯离线可用。`build-board.ts` 采用严格参数白名单校验，任何拼写错误的未知选项（如误拼 `--metadata-only`）均立即报错退出 `1`，防止未脱敏正文意外外泄：
+
+```sh
+# 日常开发轻量模式：生成 board.html，在 Chrome/Edge 中点击「连接本地目录」选择项目根目录或 docs/decisions 即可热同步
+node "<skill-dir>/scripts/build-board.ts" --init [board.html] ["看板名称"] [--force]
+
+# 单文件打包模式：将全部笔记内嵌进单个离线 HTML
+node "<skill-dir>/scripts/build-board.ts" --bundle [docs/decisions] [demo.html] ["看板名称"] [--metadata-only] [--force]
+```
+
+支持的选项：
+- `--init`：生成不内嵌笔记数据的轻量看板（默认输出 `./board.html`）。
+- `--bundle`：扫描笔记目录并生成内嵌数据的单文件看板（默认读取 `docs/decisions`，默认输出 `./demo.html`；未传 `--init` 时默认进入打包模式）。
+- `--metadata-only`：仅限打包模式，剥离所有笔记正文论证，仅保留标题、分类、日期与引用拓扑用于脱敏展示。
+- `--force` / `-f`：允许覆盖已存在且非看板生成的同名 HTML 文件。
+
+## 4. GitHub Actions CI 接入
+
+团队仓库可将 `templates/verify-notes.yml` 复制到 `.github/workflows/verify-notes.yml`（需保留 `fetch-depth: 0` 以便 `AGENT_NOTE_ARCHIVE_BASE_REF` 解析变更前基线 commit），并将脚本路径调整为仓库内的实际位置。

@@ -1,21 +1,22 @@
 {
   "name": "write-notes-like-deepseek",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "像 DeepSeek 团队一样维护项目：把他们在 DeepSeek Harness 里用的那套方法，装进你的仓库",
+  "description": "像 DeepSeek 团队一样沉淀 Agent Notes——决策、取舍与验证落盘 docs/decisions/，脚本门禁强制校验",
   "scripts": {
-    "verify-agent-note-tree": "npx tsx skills/write-notes-like-deepseek/scripts/verify-agent-note-tree.ts",
-    "verify-agent-note-format": "npx tsx skills/write-notes-like-deepseek/scripts/verify-agent-note-format.ts",
-    "verify-archived": "npx tsx skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts",
-    "verify-notes": "npx tsx skills/write-notes-like-deepseek/scripts/verify-agent-note-tree.ts && npx tsx skills/write-notes-like-deepseek/scripts/verify-agent-note-format.ts && npx tsx skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts",
-    "archive-agent-note": "npx tsx skills/write-notes-like-deepseek/scripts/archive-agent-note.ts",
-    "check-anchors": "npx tsx skills/write-notes-like-deepseek/scripts/check-note-anchors.ts",
-    "init-board": "npx tsx skills/write-notes-like-deepseek/scripts/build-board.ts --init board.html '工程决策看板'",
-    "bundle-board": "npx tsx skills/write-notes-like-deepseek/scripts/build-board.ts --bundle .agents/notes demo.html '工程决策看板'",
-    "build-board": "npx tsx skills/write-notes-like-deepseek/scripts/build-board.ts --init board.html '工程决策看板'",
-    "import-dsh-notes": "npx tsx scripts/import-dsh-notes.ts",
-    "export-assets": "bash scripts/export-assets.sh",
-    "test-skill-install": "node scripts/test-skill-install.mjs"
+    "test": "node --test scripts/verify-notes.test.ts",
+    "verify-agent-note-tree": "node scripts/verify-agent-note-tree.ts",
+    "verify-agent-note-format": "node scripts/verify-agent-note-format.ts",
+    "verify-archived": "node scripts/verify-archived-agent-notes.ts",
+    "verify-notes": "node scripts/verify-agent-note-tree.ts && node scripts/verify-agent-note-format.ts && node scripts/verify-archived-agent-notes.ts",
+    "archive-agent-note": "node scripts/archive-agent-note.ts",
+    "check-anchors": "node scripts/check-note-anchors.ts",
+    "sync-board-template": "node scripts/build-board.ts --sync-template",
+    "init-board": "node scripts/build-board.ts --init board.html \"工程决策看板\"",
+    "bundle-board": "node scripts/build-board.ts --bundle docs/decisions demo.html \"工程决策看板\"",
+    "build-board": "node scripts/build-board.ts --init board.html \"工程决策看板\"",
+    "import-dsh-notes": "node scripts/import-dsh-notes.ts",
+    "export-assets": "bash scripts/export-assets.sh"
   }
 }

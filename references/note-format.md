@@ -1,69 +1,55 @@
-# 按需阅读：Note 文件格式
+# 按需阅读：Note 文件格式规范
 
-> SKILL §2 的展开。写/改 Note 时对照；只改代码不动 Note 时跳过。
+> SKILL §2 的展开。新建或改写 Note 时对照。
 
-## 头块（前三行，检查脚本会核对）
+## 头块（前 4 行固定，脚本严格校验）
 
 ```markdown
 # Agent Note: <标题>
 
 Status: <状态>
+
 ```
 
-- `proposed` → `Status: proposed`
-- `implemented` → `Status: implemented`
-- `rejected` → `Status: rejected — <一句话原因>`
+- `proposed/` → `Status: proposed`（兼容 `状态：已提议`）
+- `implemented/` → `Status: implemented`（兼容 `状态：已实现`）
+- `rejected/` → `Status: rejected — <一句话原因>`（兼容 `状态：已否决 — <原因>`）
+- `archived/` → 由归档脚本在 `Status:` 紧下方第 4 行插入 `Archived: YYYY-MM-DD`，第 5 行留空
 
-标题前必须带 `Agent Note: ` 前缀；状态不含日期与括号；必须与所在 lifecycle 文件夹一致（脚本会交叉核对）。文件名日期是首次提出日，git 承载其余时间信息。
+标题兼容半角/全角冒号（`# Agent Note: ` 或 `# Agent Note：`），新写统一推荐英文 `Status:` 与半角冒号。文件名必须为真实日历日期 `yyyy-mm-dd-topic.md`（首次提出日），不含空白字符与 `.zh.md` 后缀。
 
-## Body 骨架
+## Body 骨架与中英标题别名
 
-每篇 Note 都以 `## Problem` 开头——动机要能脱离方案独立成立。之后按 lifecycle区分：
+首节必须为 `## Problem`（或 `## 问题`），动机须脱离具体实现方案独立成立。脚本对英文二级标题大小写不敏感，并自动剥离括号补充说明（如 `## Decision（核心契约）` 视为 `## Decision`）：
 
 **`proposed/`**
-
-```markdown
-## Problem
-## Proposal
-…自由节…
-## Alternatives considered
-## Acceptance criteria
-## Risks
-```
-
-`Proposal` 可用将来时；`Acceptance criteria` 说清什么可观察状态算完成；`Risks` 同时写风险与已知取舍。
+- `## Problem` / `## 问题`
+- `## Proposal` / `## 提案` / `## 方案` / `## 提议`（可用将来时）
+- *（可选自由节：拓扑、协议、Schema 等）*
+- `## Alternatives considered` / `## 备选方案` / `## 已考虑的替代方案`
+- `## Acceptance criteria` / `## 验收标准` / `## 验收条件`
+- `## Risks` / `## 风险`
 
 **`implemented/`**
-
-```markdown
-## Problem
-## Decision
-…自由节…
-## Alternatives considered
-## Consequences
-```
-
-`Decision` 用现在时描述已落地事实；门禁只拒提案标题（`## Proposal` / `## Plan` / `## Migration plan` / `## Acceptance criteria` 及其中文别名）；用 `## Consequences` 同时记录代价与收益；可按需加 `## Testing` / `## Verification` 等现在时事实节。现在时靠人写，不靠词法扫描。
+- `## Problem` / `## 问题`
+- `## Decision` / `## 决策` / `## 决定`（一律现在时描述已落地事实）
+- *（可选自由节）*
+- `## Alternatives considered` / `## 备选方案` / `## 已考虑的替代方案`
+- `## Consequences` / `## 后果` / `## 影响` / `## 结果与代价` / `## 影响与验证` / `## 后果与边界`
+- *（可选 `## Verification` / `## Testing`）*
+- **禁用标题**：`## Proposal`、`## Plan`、`## Migration plan`、`## Acceptance criteria` 及其中文别名。
 
 **`rejected/`**
+- 保留提案冻结时的 `## Problem`、`## Proposal`、`## Alternatives considered` 等节，否决原因写在 `Status:` 行，不把正文反向改写。
 
-冻结的 proposal 形态，verdict 在 `Status:` 行；保留提案时的 `Alternatives` 等节，不改写为对立面。
+## `## Alternatives considered` 规范
 
-## Alternatives considered（必写）
+每篇必含该节标题，**不设备选数量下限**：
+- 真实权衡过几个就写几个（可用 `- **<方案名>** — <最强理由与否决依据>` 或 `### <方案名>` 子节）；
+- 「不做 / 维持现状」仅当当时确实作为严肃选项权衡过时才列入；
+- 确实无其他真实备选时，保留 `## Alternatives considered` 标题，正文写「无」，绝不为凑数量编造稻草人方案。
 
-每篇 Note 必含 `## Alternatives considered`：每个**真考虑过**的备选为何没选，一段一备选（可用 `### Why not <X>?` 子节）。没有过的选项不要编。「不做 / 复用现状」仅当当时真的权衡过才写。脚本只检查这一节在不在。
+## 跨笔记引用与代码掩码
 
-## 时态与禁止改写
-
-- `proposed` 可用将来时；`implemented` 一律现在时，描述已落地事实。
-- 一条 Note 永远不被改写成另一个决定；被取代用新 Note 接管，旧 Note 按归档/合并规则处理。
-
-头块标题兼容全角冒号（`# Agent Note：标题`，中文输入法常打出全角）；新笔记建议半角。
-
-## 自由节与文风
-
-- 自由节（package 拓扑、wire 契约、schema 等）放在 `Decision` 与 `Alternatives` 之间。
-- 保留可检索的机制名与 `must`/`may`/`never` 时序强调；一个事实只在一处讲透，其余链过去。
-- 跨 Note 引用用相对 Markdown 链接 `[topic](../../implemented/architecture/2026-…-….md)`，不要裸数字。
-
-格式与别名表对齐 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的 notes 规范；本项目为中文单语，头块 `Agent Note:` 与 `Status:` 保持英文原文以便脚本核对，正文用中文。
+- 跨 Note 引用一律使用相对 Markdown 链接 `[主题](../../implemented/architecture/2026-08-27-xxx.md)`，校验器自动核查目标文件存在性。
+- 围栏代码块（```` ``` ```` / `~~~`）、行内反引号代码与 HTML 注释内的示例标题和示例链接均对校验器免疫。

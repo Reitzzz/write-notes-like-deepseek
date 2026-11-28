@@ -4,10 +4,10 @@ Status: proposed
 
 <!--
   【维护提醒】
-  1. 落地转 implemented 时的重写契约：## Proposal 改为现在时的 ## Decision；
-     ## Acceptance criteria / ## Risks 折进 ## Consequences（或现在时的 ## Testing / ## Verification）。
-  2. 前提消失或不再推进 → 转 Status: rejected — <原因>，严禁归档 proposed。
-  3. Alternatives 必填：只记录真实考虑过的对手方案；「不做/复用」仅当当时真的权衡过才写。
+  1. 落地转 implemented 时同批改写：## Proposal 改为现在时的 ## Decision；
+     ## Acceptance criteria / ## Risks 折进 ## Consequences（及可选的 ## Verification），删去计划段落。
+  2. 前提消失或放弃推进：仍有防重犯价值则转 Status: rejected — <原因> 并移入 rejected/，否则直接删除；严禁归档 proposed。
+  3. Alternatives 必填节标题，不设数量下限：只写当时真权衡过的选项；确实无备选时写「无」，不要编造。
 -->
 
 ## Problem
@@ -16,23 +16,18 @@ Status: proposed
 
 ## Proposal
 
-<拟议改动，可用将来时；含关键设计、迁移步骤与开放问题>
+<拟议改动，可用将来时；含关键设计、边界与迁移步骤>
 
 ## Alternatives considered
 
-必填。只写当时真的权衡过的选项（没有过的不要编）。「不做 / 复用现状」可以是其中一档，但不是必填档。
+<只写当时真实考虑过的选项（1 个就写 1 个，确实无备选写「无」）。每个被否项先写最强论据再写否掉理由>
 
-每档一个候选，或 `### Why not <X>?` 子节：
-
-- **<备选 A>** — <为何没选，先写它的最强论据再写否掉理由，一段一备选>
-- **<备选 B>** — <同上>
-
-需要结构化对比多个选项时，用标准 × 选项矩阵（Fit / 运维复杂度 / 团队技能 / 成本 / 锁定风险 / 实施时间）逐格打 ✓/⚠️/✗。被否项必带"为何否"。
+- **<备选方案>** — <最强论据与否掉理由>
 
 ## Acceptance criteria
 
-<什么可观察状态算完成；含验证表面与门禁>
+<什么可观察状态算完成；含具体验证命令、路径与门禁>
 
 ## Risks
 
-<可能出什么问题、已知取舍与回滚条件>
+<潜在风险、已知取舍与回滚条件>

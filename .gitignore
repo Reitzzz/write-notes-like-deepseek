@@ -1,10 +1,7 @@
 node_modules/
 .DS_Store
-docs/
-# 本 skill 的 self-dogfood 笔记不随包发布
-.agents/notes/
-# 7.8MB 脱机内联数据产物不纳入版本库
+# 本仓库自身的演练决策目录不随 Skill 发布
+docs/decisions/
+# 脱机内联数据产物与本地轻量看板不纳入版本库
 demo.html
-
-# 本地生成的轻量看板
 /board.html

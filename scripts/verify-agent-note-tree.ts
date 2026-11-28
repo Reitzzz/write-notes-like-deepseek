@@ -1,56 +1,76 @@
 /**
  * Verify tree: lifecycle/class/filename/INDEX and internal relative markdown links.
- * Run: npx tsx <skill-dir>/scripts/verify-agent-note-tree.ts
+ * Run: node <skill-dir>/scripts/verify-agent-note-tree.ts
  */
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve, sep } from "node:path";
-import { agentNoteRoot, walkAgentNoteTree } from "./agent-note-tree.ts";
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { agentNoteRoot, isInsideDir, walkAgentNoteTree } from './agent-note-tree.ts';
+import { maskSource } from './note-core.mjs';
 
-const { notes, errors } = walkAgentNoteTree();
+function main(): number {
+  const { rootExists, notes, errors } = walkAgentNoteTree();
 
-// Check relative markdown links inside active notes
-const LINK_REGEX = /\[([^\]]+)\]\(([^)]+)\)/g;
+  if (!rootExists) {
+    console.error(`structure: decision directory not found at ${agentNoteRoot} (create docs/decisions/ or set AGENT_NOTE_ROOT)`);
+    return 1;
+  }
 
-for (const note of notes) {
-  const noteFullPath = resolve(agentNoteRoot, note.rel);
-  const content = readFileSync(noteFullPath, "utf8");
-  let match: RegExpExecArray | null;
+  // Check relative markdown links inside active notes (fenced code, inline code, and HTML comments masked)
+  const LINK_REGEX = /\[((?:\\.|[^\]])*)\]\(([^)]+)\)/g;
 
-  while ((match = LINK_REGEX.exec(content)) !== null) {
-    let rawTarget = match[2]?.trim();
-    if (!rawTarget) continue;
+  for (const note of notes) {
+    const noteFullPath = resolve(agentNoteRoot, note.rel);
+    const src = maskSource(readFileSync(noteFullPath, 'utf8'));
 
-    // Support CommonMark angle bracket destinations: [text](<path>)
-    if (rawTarget.startsWith("<") && rawTarget.endsWith(">")) {
-      rawTarget = rawTarget.slice(1, -1).trim();
-    }
+    for (let i = 0; i < src.linkLines.length; i++) {
+      if (src.fenced[i] || src.commented[i]) continue;
+      const line = src.linkLines[i];
+      let match: RegExpExecArray | null;
+      LINK_REGEX.lastIndex = 0;
 
-    // Ignore web links, intra-page anchors and ellipsis placeholders
-    if (rawTarget.startsWith("http://") || rawTarget.startsWith("https://") || rawTarget.startsWith("#") || rawTarget.startsWith("mailto:") || rawTarget.includes("…")) {
-      continue;
-    }
+      while ((match = LINK_REGEX.exec(line)) !== null) {
+        let rawTarget = match[2]?.trim();
+        if (!rawTarget) continue;
 
-    // Strip anchor fragment if present
-    const fileTarget = rawTarget.split("#")[0];
-    if (!fileTarget) continue;
+        if (rawTarget.startsWith('<') && rawTarget.endsWith('>')) {
+          rawTarget = rawTarget.slice(1, -1).trim();
+        } else {
+          rawTarget = rawTarget.replace(/\s+(?:"[^"]*"|'[^']*')\s*$/, '').trim();
+        }
 
-    const resolvedTarget = resolve(dirname(noteFullPath), fileTarget);
+        if (
+          rawTarget.startsWith('http://') ||
+          rawTarget.startsWith('https://') ||
+          rawTarget.startsWith('#') ||
+          rawTarget.startsWith('mailto:') ||
+          rawTarget.includes('…')
+        ) {
+          continue;
+        }
 
-    // Only verify internal links within agentNoteRoot (boundary-aware: a
-    // sibling like .agents/notes-backup/ must not prefix-match)
-    if (!resolvedTarget.startsWith(agentNoteRoot + sep)) {
-      continue;
-    }
+        const fileTarget = rawTarget.split('#')[0]?.trim();
+        if (!fileTarget) continue;
 
-    if (!existsSync(resolvedTarget)) {
-      errors.push(`link: ${note.rel} -> "${rawTarget}" target file does not exist`);
+        const resolvedTarget = resolve(dirname(noteFullPath), fileTarget);
+
+        if (!isInsideDir(agentNoteRoot, resolvedTarget)) {
+          continue;
+        }
+
+        if (!existsSync(resolvedTarget)) {
+          errors.push(`link: ${note.rel} -> "${rawTarget}" target file does not exist`);
+        }
+      }
     }
   }
+
+  if (errors.length) {
+    for (const e of errors) console.error(e);
+    return 1;
+  }
+
+  console.log(`ok: ${notes.length} note(s) tree and relative links verified`);
+  return 0;
 }
 
-if (errors.length) {
-  for (const e of errors) console.error(e);
-  process.exit(1);
-}
-
-console.log(`ok: ${notes.length} note(s) tree and relative links verified`);
+process.exitCode = main();

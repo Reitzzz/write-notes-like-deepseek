@@ -1,5 +1,5 @@
 # 复制到宿主仓库 .github/workflows/verify-notes.yml 后启用。
-# 默认项目级安装路径；使用其他路径时请同步修改下方命令。
+# 将下方 <skill-dir> 替换为宿主仓库内的实际脚本路径。
 name: Verify Agent Notes
 
 on:
@@ -27,12 +27,8 @@ jobs:
 
       - name: Verify note tree, format, and archive seals
         env:
-          # HEAD is a no-op on a clean checkout. Compare against the pre-change
-          # commit: PR base, or the previous tip of the pushed branch.
-          # A new-branch push sends before=0000…; git show fails and the script
-          # skips append-only (seal-vs-disk still runs).
           AGENT_NOTE_ARCHIVE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-tree.ts
-          npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-format.ts
-          npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts
+          node <skill-dir>/scripts/verify-agent-note-tree.ts
+          node <skill-dir>/scripts/verify-agent-note-format.ts
+          node <skill-dir>/scripts/verify-archived-agent-notes.ts

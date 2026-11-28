@@ -9,8 +9,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const args = process.argv.slice(2);
-const dshNotesDir = args[0] ? resolve(args[0]) : resolve(process.cwd(), '../deepseek-harness/.agents/notes');
-const targetNotesDir = args[1] ? resolve(args[1]) : resolve(__dirname, '../.agents/notes');
+const dshNotesDir = args[0] ? resolve(args[0]) : resolve(process.cwd(), '../deepseek-harness/docs/decisions');
+const targetNotesDir = args[1] ? resolve(args[1]) : resolve(__dirname, '../docs/decisions');
 
 const LIFECYCLES = ['implemented', 'proposed', 'rejected', 'archived'];
 
@@ -119,7 +119,7 @@ if (existsSync(localManifest)) {
 }
 
 try {
-  execSync('npx tsx skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts --write', { stdio: 'ignore' });
+  execSync('node scripts/verify-archived-agent-notes.ts --write', { stdio: 'ignore' });
 } catch {}
 
 console.log(`✅ 成功将 ${copied} 篇中文 Note 标准化写入到: ${targetNotesDir}`);

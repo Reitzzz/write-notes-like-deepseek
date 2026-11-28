@@ -9,7 +9,7 @@
 AI 每天都能帮你交十几个 PR，但每个新会话都是一张白纸，看不见仓库里已经立过的规矩。DeepSeek 团队用写在仓库里的笔记解决这件事；本项目把这套方法做成 Skill，装上就能按同样的方式维护你的项目。
 
 ```bash
-npx skills add czm15053/write-notes-like-deepseek
+git clone https://github.com/Reitzzz/write-notes-like-deepseek.git ~/.agents/skills/write-notes-like-deepseek
 ```
 
 📺 先看效果：[在线演示看板](https://czm15053.github.io/write-notes-like-deepseek-demo/)（内置 1,267 篇来自 DeepSeek Harness 的真实决策笔记，可脱机浏览）
@@ -112,7 +112,7 @@ Prompt 只负责提醒，脚本负责咬合。你不需要相信 AI 的自觉，
 
 ## 一篇笔记长什么样
 
-摘自 DeepSeek Harness 现行笔记（有删节）：`.agents/notes/implemented/process/2026-07-26-dependencies-over-hand-rolling.md`
+摘自 DeepSeek Harness 现行笔记（有删节）：`docs/decisions/implemented/process/2026-07-26-dependencies-over-hand-rolling.md`
 
 ```markdown
 # Agent Note: 优先选用持续维护的依赖，而非手写实现
@@ -152,7 +152,7 @@ Status: implemented
 路径格式严格遵循：`{走到哪一步}/{哪一类}/yyyy-mm-dd-主题.md`
 
 ```
-.agents/notes/
+docs/decisions/
 ├── proposed/       # 动手前：方案稿，写清背景、备选与验收标准
 ├── implemented/    # 已落地：只写现在时事实，随代码一起改
 ├── rejected/       # 被否决：写明原因防重犯，没价值就删
@@ -167,7 +167,7 @@ Status: implemented
 
 - `feature`：用户看得见的新能力和产品选择。
 - `bug-fix`：缺陷修复，或事故复盘补上的架构缺口。
-- `simplification`：**只删不增**——清理废弃逻辑、收敛暴露面；行为不变的普通重构归这里。
+- `simplification`：**只删不增**——净删除代码、依赖、配置项或暴露面（常规局部内部重构免写笔记；重划包/模块边界归 `architecture`）。
 - `architecture`：源码怎么组织、模块边界、包依赖。
 - `process`：围着代码转的工具链、校验、发布流程。
 - `testing`：测试基建、分层与验收策略。
@@ -194,27 +194,26 @@ Status: implemented
 
 ---
 
-## 本地校验：零依赖，`npx` 直接跑
+## 本地校验：Node 24 零依赖直接跑
 
-> 校验脚本通过 Node.js 和 `npx tsx` 运行。以下命令在宿主项目根目录执行，使用项目级安装位置 `.agents/skills/write-notes-like-deepseek/`；若安装在 `.claude/skills/` 或全局目录，请替换为实际 Skill 路径。不要切换到 Skill 目录运行，默认检查的是当前目录下的 `.agents/notes/`。
+> 校验脚本通过 Node.js 24 原生运行，无需安装第三方包。以下命令在宿主项目根目录执行，将 `<skill-dir>` 替换为实际安装路径，默认检查当前目录下的 `docs/decisions/`（可通过 `AGENT_NOTE_ROOT` 覆盖）。
 
 ```bash
 # 1. 目录、类别、文件名、笔记之间的相对链接
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-tree.ts
+node "<skill-dir>/scripts/verify-agent-note-tree.ts"
 
 # 2. 头部与骨架：状态行、必备小节、备选方案必填、implemented 禁用提案标题
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-format.ts
+node "<skill-dir>/scripts/verify-agent-note-format.ts"
 
 # 3. 封存区体检：归档笔记的头部布局、封印哈希、只增不改（没有 git 自动降级）
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts
+node "<skill-dir>/scripts/verify-archived-agent-notes.ts"
 
-# 4. 老方案被取代，一键归档：只插 Archived: 一行 + 封印 + 列出谁还链着它
-#    --superseded-by 在新笔记里补互链，不写进归档篇
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/archive-agent-note.ts .agents/notes/implemented/<类别>/<文件名>.md \
-  --superseded-by .agents/notes/implemented/<类别>/<新笔记>.md
+# 4. 老方案被取代，一键无损归档：前置校验封印 + 只插 Archived: 一行 + 列出谁还链着它
+node "<skill-dir>/scripts/archive-agent-note.ts" docs/decisions/implemented/<类别>/<文件名>.md \
+  --superseded-by docs/decisions/implemented/<类别>/<新笔记>.md
 
 # 5. 可选体检（只提醒不报错，不进 CI）：代码里若有 // Note: 锚点，是否指着不存在的笔记
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/check-note-anchors.ts
+node "<skill-dir>/scripts/check-note-anchors.ts"
 ```
 
 配进 `package.json`：
@@ -222,18 +221,18 @@ npx tsx .agents/skills/write-notes-like-deepseek/scripts/check-note-anchors.ts
 ```json
 {
   "scripts": {
-    "verify-notes": "npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-tree.ts && npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-agent-note-format.ts && npx tsx .agents/skills/write-notes-like-deepseek/scripts/verify-archived-agent-notes.ts",
-    "archive-note": "npx tsx .agents/skills/write-notes-like-deepseek/scripts/archive-agent-note.ts"
+    "verify-notes": "node <skill-dir>/scripts/verify-agent-note-tree.ts && node <skill-dir>/scripts/verify-agent-note-format.ts && node <skill-dir>/scripts/verify-archived-agent-notes.ts",
+    "archive-note": "node <skill-dir>/scripts/archive-agent-note.ts"
   }
 }
 ```
 
-团队场景可将安装目录里的 `templates/verify-notes.yml`（[查看模板](skills/write-notes-like-deepseek/templates/verify-notes.yml)）复制到宿主仓库的 `.github/workflows/verify-notes.yml`，核对安装路径并提交 Skill 文件后启用。安装 Skill 本身不会自动启用 CI。
+团队场景可将安装目录里的 `templates/verify-notes.yml`（[查看模板](templates/verify-notes.yml)）复制到宿主仓库的 `.github/workflows/verify-notes.yml`，核对脚本路径后启用。
 
 ### 装上 Skill 之后
 
 ```bash
-npx skills add czm15053/write-notes-like-deepseek
+git clone https://github.com/Reitzzz/write-notes-like-deepseek.git ~/.agents/skills/write-notes-like-deepseek
 ```
 
 把以下规则加入项目的 `AGENTS.md` 或 `CLAUDE.md`，AI 就会自动遵守：
@@ -241,9 +240,9 @@ npx skills add czm15053/write-notes-like-deepseek
 ```markdown
 ## 重要改动必须留笔记
 
-1. 非平凡改动（改了行为、架构、跨文件契约、流程与工具链、测试策略、落盘/网络/配置格式）前，遵循 .agents/skills/write-notes-like-deepseek/SKILL.md 写或更新笔记；机械性小改（样式、格式化、打标、不改行为的补丁）直接提交。
-2. 写之前先检索 .agents/notes/ 里的同主题旧笔记：有归属就地更新；新想法先放 proposed/，落地随同代码改动转 implemented/；新方案彻底取代旧决策时，同批归档旧篇并标明被谁取代。
-3. 被放弃的方案先写它最强的理由，再解释为什么不用。
+1. 非平凡改动（改了行为、架构、跨文件契约、流程与工具链、测试策略、落盘/网络/配置格式）时，遵循 write-notes-like-deepseek 在 docs/decisions/ 写或更新笔记；机械性小改与常规局部重构直接提交。
+2. 写之前先检索 docs/decisions/ 里的同主题旧笔记：核心理由未变就地更新事实；理由翻转新开一篇并当场审计活跃笔记。
+3. 被放弃的方案只记真实权衡过的选项，先写它最强的理由，再解释为什么不用。
 4. 提交前跑 npm run verify-notes，红了先修再交。
 ```
 
@@ -263,8 +262,8 @@ AI 会自动在 `proposed/` 输出结构化提案（背景、备选及各自的�
 不是必需品，只是个顺手的观察窗：一条命令生成单文件 `board.html`，双击就能看——**被引用最多的那几篇笔记**（就是这套系统里最怕碰的决定）、所有被否决方案的避坑清单、按月份的演进时间线。日常开发中它直读本地笔记目录，改了笔记切回浏览器就自动刷新；也可以打包成单文件发到网上（[在线演示](https://czm15053.github.io/write-notes-like-deepseek-demo/)就是这么来的）。
 
 ```bash
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/build-board.ts --init board.html "项目决策看板"     # 本地直读，热更新
-npx tsx .agents/skills/write-notes-like-deepseek/scripts/build-board.ts --bundle .agents/notes demo.html "项目决策看板"  # 打包分发
+node "<skill-dir>/scripts/build-board.ts" --init board.html "项目决策看板"                  # 本地直读，热更新
+node "<skill-dir>/scripts/build-board.ts" --bundle docs/decisions demo.html "项目决策看板"  # 打包分发
 ```
 
 真实界面（来自内嵌 DeepSeek Harness 1,267 篇真实笔记的[在线演示](https://czm15053.github.io/write-notes-like-deepseek-demo/)）：
@@ -295,12 +294,12 @@ npx tsx .agents/skills/write-notes-like-deepseek/scripts/build-board.ts --bundle
 
 ## 仓库导览
 
-- [`SKILL.md`](skills/write-notes-like-deepseek/SKILL.md)：装给 AI 的主契约——先判「要不要写」，再谈怎么写。
-- [`templates/`](skills/write-notes-like-deepseek/templates/)：`proposed` / `implemented` / `rejected` 三份填空模板。
-- [`references/when-to-write.md`](skills/write-notes-like-deepseek/references/when-to-write.md)：什么时候写、什么时候原地改、什么时候归档。
-- [`references/archiving.md`](skills/write-notes-like-deepseek/references/archiving.md)：封存规矩——被取代的老决定怎么干净归档。
-- [`references/quality-gate.md`](skills/write-notes-like-deepseek/references/quality-gate.md)：写完笔记后的语义自检清单。
-- [`references/verification.md`](skills/write-notes-like-deepseek/references/verification.md)：每个校验脚本在查什么、为什么。
+- [`SKILL.md`](SKILL.md)：装给 AI 的主契约——先判「要不要写」，再谈怎么写。
+- [`templates/`](templates/)：`proposed` / `implemented` / `rejected` 三份填空模板。
+- [`references/when-to-write.md`](references/when-to-write.md)：什么时候写、什么时候原地改、什么时候归档。
+- [`references/archiving.md`](references/archiving.md)：封存规矩——被取代的老决定怎么干净归档。
+- [`references/quality-gate.md`](references/quality-gate.md)：落盘前的内部语义自检清单。
+- [`references/verification.md`](references/verification.md)：每个校验脚本与看板工具的参数说明。
 
 
 
@@ -312,12 +311,8 @@ npx tsx .agents/skills/write-notes-like-deepseek/scripts/build-board.ts --bundle
 
 [MIT](LICENSE)
 
-## 仓库维护与安装内容
+## 仓库维护与测试
 
-可安装内容集中在 `skills/write-notes-like-deepseek/`，包含 `SKILL.md`、`references/`、`templates/`、`scripts/` 和看板模板 `assets/agent-notes-board.html`。根目录的 README 配图、CI、导入示例笔记和配图导出脚本用于维护本仓库。
+仓库根目录即为完整 Skill 目录（含 `SKILL.md`、`references/`、`templates/`、`scripts/` 与 `assets/agent-notes-board.html`），可直接 `git clone` 至 `~/.agents/skills/write-notes-like-deepseek` 或 `~/.gemini/config/skills/write-notes-like-deepseek` 使用。
 
-原安装命令 `npx skills add czm15053/write-notes-like-deepseek` 保持不变，无需指定 `--skill`。安装器负责发现子目录中的 Skill 并放入所选 Agent 的安装位置。
-
-维护本仓库时，在仓库根目录执行 `npm run verify-notes`、`npm run init-board` 或 `npm run bundle-board`；`board.html` 和 `demo.html` 均为生成产物。下游项目需自行配置上文的 npm scripts。
-
-运行 `npm run test-skill-install` 可在临时宿主项目中验证安装边界、Codex / Claude Code 安装路径、笔记校验、归档和看板生成。该检查使用固定版本 `skills@1.7.1`，覆盖默认链接和 `--copy` 两种安装方式，且不指定 `--skill`；需要联网获取 CLI 与 tsx，CI 使用 Node.js 24。
+修改解析或校验脚本后，运行 `npm test`（`node --test scripts/verify-notes.test.ts`）校验单源解析一致性与全部 CLI 边界用例；若修改了 `scripts/note-core.mjs`，运行 `npm run sync-board-template` 刷新看板内嵌解析块。

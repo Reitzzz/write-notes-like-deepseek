@@ -5,9 +5,6 @@
 <meta name="generator" content="agent-notes-board">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>工程决策看板</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg-base: #F8FAFC;
@@ -27,6 +24,7 @@
     --brand-blue: #1D4ED8;
     --brand-blue-hover: #2563EB;
     --brand-blue-glow: rgba(29, 78, 216, 0.12);
+    --brand-cyan: #0284C7;
     --alert-ruby: #DC2626;
     --alert-ruby-subtle: #FEF2F2;
     --amber-core: #D97706;
@@ -34,9 +32,9 @@
     --purple-meta: #7C3AED;
     --teal-prune: #0D9488;
 
-    --font-display: "Space Grotesk", -apple-system, sans-serif;
-    --font-body: "Plus Jakarta Sans", -apple-system, "PingFang SC", sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Consolas", "Liberation Mono", monospace;
 
     --radius-sm: 4px;
     --radius-md: 8px;
@@ -589,6 +587,7 @@
     display: inline-flex; align-items: center; gap: 10px;
   }
   .action-btn-primary:hover { background: var(--brand-blue-hover); }
+  .action-btn-primary svg { pointer-events: none; }
   .action-btn-secondary {
     background: #FFFFFF; border: 1px solid var(--border-normal); color: var(--text-secondary);
     font-family: var(--font-mono); font-size: 13px; padding: 10px 18px; border-radius: var(--radius-sm);
@@ -625,7 +624,7 @@
     <div class="search-popover" id="search-popover"></div>
   </div>
 
-  <div class="sync-beacon" id="beacon-sync" title="点击选择本地 .agents/notes 目录开启纯本地热同步">
+  <div class="sync-beacon" id="beacon-sync" title="点击选择项目根目录或 docs/decisions 开启纯本地热同步">
     <span class="radar-dot" id="radar-indicator"></span>
     <span id="beacon-status">连接本地目录</span>
   </div>
@@ -635,12 +634,12 @@
 
   <!-- 未装载引导 -->
   <div class="onboarding-deck" id="deck-onboarding" style="display:none;">
-    <h2>工程决策看板</h2>
-    <p>当前尚未挂载笔记数据。本看板支持浏览器端直接授权读取本地 <code>.agents/notes</code> 目录，无需任何后端服务器与 Git 提交，本地新建或修改笔记切回浏览器即刻自动热更新。</p>
+    <h2 id="onboarding-project-title">工程决策看板</h2>
+    <p>当前尚未挂载笔记数据。本看板支持浏览器端直接授权读取本地项目根目录或 <code>docs/decisions</code> 目录，无需任何后端服务器与 Git 提交，本地新建或修改笔记切回浏览器即刻自动热更新。</p>
     <div style="display:flex; gap:14px; margin-top:8px;">
       <button class="action-btn-primary" id="btn-authorize-dir">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        选择本地 .agents/notes 文件夹
+        选择本地 docs/decisions 文件夹
       </button>
       <button class="action-btn-secondary" id="btn-mount-demo">载入标准样例演示数据</button>
     </div>
@@ -768,7 +767,7 @@
   </div>
   <div class="console-body">
     <div class="anchor-terminal">
-      <span class="anchor-code" id="dr-anchor-code">// Note: 见 .agents/notes/...</span>
+      <span class="anchor-code" id="dr-anchor-code">// Note: 见 docs/decisions/...</span>
       <button class="btn-anchor-copy" id="btn-anchor-copy">复制反向代码注释</button>
     </div>
 
@@ -805,12 +804,503 @@
 <!-- 内联数据插槽 -->
 <script id="embedded-data">
 window.__INLINE_DATA__ = null;
+window.__NOTE_ROOT_PREFIX__ = "docs/decisions";
 </script>
 
 <script>
 'use strict';
 
-const LIFECYCLES = ['implemented', 'proposed', 'rejected', 'archived'];
+// BEGIN SHARED NOTE CORE (generated from scripts/note-core.mjs — do not edit by hand)
+// Shared isomorphic parser & renderer for Agent Notes (CLI + Browser Board).
+// Pure ES module: zero Node-only imports and zero TypeScript-only syntax.
+
+const ACTIVE_LIFECYCLES = ['proposed', 'implemented', 'rejected'];
+const ALL_LIFECYCLES = ['implemented', 'proposed', 'rejected', 'archived'];
+const AGENT_NOTE_CLASSES = ['feature', 'bug-fix', 'simplification', 'architecture', 'process', 'testing'];
+
+const STATUS_GRAMMAR = {
+  proposed: /^Status: proposed$|^状态[:：] ?(?:proposed|已提议)$/,
+  implemented: /^Status: implemented$|^状态[:：] ?(?:implemented|已实现)$/,
+  rejected: /^Status: rejected — .+$|^状态[:：] ?(?:rejected|已否决) — .+$/,
+};
+
+const PROBLEM_HEADINGS = ['## Problem', '## 问题'];
+
+const REQUIRED_HEADINGS = {
+  proposed: [
+    ['## Proposal', '## 提议', '## 方案', '## 提案'],
+    ['## Acceptance criteria', '## 验收标准', '## 验收条件', '## 接受标准'],
+    ['## Risks', '## 风险'],
+  ],
+  implemented: [
+    ['## Decision', '## 决定', '## 决策'],
+    ['## Consequences', '## 后果', '## 影响', '## 结果', '## 结果与代价', '## 影响与验证', '## 后果与边界'],
+  ],
+  rejected: [
+    ['## Proposal', '## 提议', '## 方案', '## 提案'],
+  ],
+};
+
+const BANNED_IMPLEMENTED_HEADINGS = new Set([
+  '## proposal', '## plan', '## migration plan', '## acceptance criteria',
+  '## 提议', '## 方案', '## 提案',
+  '## 计划', '## 规划', '## 迁移计划',
+  '## 验收标准', '## 验收条件', '## 接受标准',
+]);
+
+const DECISION_BUCKET_HEADINGS = [
+  ...REQUIRED_HEADINGS.implemented[0],
+  ...REQUIRED_HEADINGS.proposed[0],
+];
+const CONSEQUENCES_BUCKET_HEADINGS = [
+  ...REQUIRED_HEADINGS.implemented[1],
+  ...REQUIRED_HEADINGS.proposed[2],
+];
+
+function isValidCalendarDate(yyyy, mm, dd) {
+  const y = Number(yyyy);
+  const m = Number(mm);
+  const d = Number(dd);
+  if (!Number.isInteger(y) || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function isValidNoteFilename(base) {
+  if (!base || base.endsWith('.zh.md')) return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})-([^\s/\\]+)\.md$/.exec(base);
+  if (!m) return false;
+  return isValidCalendarDate(m[1], m[2], m[3]);
+}
+
+/** Strip trailing parenthetical: `## Decision（说明）` -> `## Decision`. */
+function headingBase(h) {
+  return String(h || '').replace(/[（(].*$/, '').trimEnd();
+}
+
+function matchesHeading(h, candidates) {
+  const lower = headingBase(h).toLowerCase();
+  return candidates.some((c) => c.toLowerCase() === lower);
+}
+
+function isAlternativesHeading(h) {
+  const base = headingBase(h);
+  return /^## (?:Alternatives considered|.{0,8}?(?:替代方案|备选(?:方案)?|其他做法))$/i.test(base);
+}
+
+/** Replace characters inside matched single-line backtick code spans with spaces of equal length. */
+function blankInlineCode(line) {
+  let out = '';
+  let i = 0;
+  const len = line.length;
+  while (i < len) {
+    if (line[i] !== '`') {
+      out += line[i];
+      i++;
+      continue;
+    }
+    let tickStart = i;
+    while (i < len && line[i] === '`') i++;
+    const tickLen = i - tickStart;
+    let searchPos = i;
+    let foundClose = -1;
+    while (searchPos < len) {
+      const nextTick = line.indexOf('`', searchPos);
+      if (nextTick === -1) break;
+      let endTick = nextTick;
+      while (endTick < len && line[endTick] === '`') endTick++;
+      if (endTick - nextTick === tickLen) {
+        foundClose = nextTick;
+        i = endTick;
+        break;
+      }
+      searchPos = endTick;
+    }
+    if (foundClose !== -1) {
+      out += ' '.repeat(i - tickStart);
+    } else {
+      out += '`'.repeat(tickLen);
+    }
+  }
+  return out;
+}
+
+/**
+ * Normalize BOM/CRLF for read-only structural analysis, masking fenced code blocks
+ * (` ``` ` and `~~~` of variable length) and HTML comments (immune to inline backtick `` `<!--` ``).
+ */
+function maskSource(raw) {
+  const normalized = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const rawLines = normalized.split('\n');
+  const visibleLines = new Array(rawLines.length).fill('');
+  const linkLines = new Array(rawLines.length).fill('');
+  const fenced = new Array(rawLines.length).fill(false);
+  const commented = new Array(rawLines.length).fill(false);
+
+  let fenceChar = '';
+  let fenceLen = 0;
+  let inComment = false;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const l = rawLines[i];
+    if (fenceLen > 0) {
+      fenced[i] = true;
+      const closeRe = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(l)) {
+        fenceChar = '';
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    if (!inComment) {
+      const openFence = /^\s{0,3}(`{3,}[^`]*|~{3,}.*)$/.exec(l);
+      if (openFence) {
+        const marker = /^(`+|~+)/.exec(openFence[1])[1];
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+        fenced[i] = true;
+        continue;
+      }
+    }
+
+    const codeBlanked = blankInlineCode(l);
+    let pos = 0;
+    let vis = '';
+    let touchedComment = inComment;
+
+    while (pos < l.length) {
+      if (inComment) {
+        const closeIdx = codeBlanked.indexOf('-->', pos);
+        if (closeIdx === -1) {
+          pos = l.length;
+          break;
+        }
+        inComment = false;
+        pos = closeIdx + 3;
+      } else {
+        const openIdx = codeBlanked.indexOf('<!--', pos);
+        if (openIdx === -1) {
+          vis += l.slice(pos);
+          pos = l.length;
+          break;
+        }
+        vis += l.slice(pos, openIdx);
+        touchedComment = true;
+        const closeIdx = codeBlanked.indexOf('-->', openIdx + 4);
+        if (closeIdx !== -1) {
+          pos = closeIdx + 3;
+        } else {
+          inComment = true;
+          pos = l.length;
+          break;
+        }
+      }
+    }
+
+    visibleLines[i] = vis;
+    linkLines[i] = blankInlineCode(vis);
+    if (touchedComment && vis.trim() === '') {
+      commented[i] = true;
+    }
+  }
+
+  return { lines: rawLines, visibleLines, linkLines, fenced, commented };
+}
+
+function isProseLine(src, i) {
+  if (src.fenced[i] || src.commented[i]) return false;
+  return !/^\s*>/.test(src.visibleLines[i]);
+}
+
+function extractNoteSections(raw) {
+  const src = maskSource(raw);
+  const buckets = {
+    problem: [],
+    decision: [],
+    alternatives: [],
+    consequences: [],
+  };
+  let active = null;
+
+  for (let i = 0; i < src.lines.length; i++) {
+    if (src.commented[i]) continue;
+    if (!src.fenced[i]) {
+      const vis = src.visibleLines[i];
+      if (vis.startsWith('## ')) {
+        if (matchesHeading(vis, PROBLEM_HEADINGS)) active = 'problem';
+        else if (matchesHeading(vis, DECISION_BUCKET_HEADINGS)) active = 'decision';
+        else if (isAlternativesHeading(vis)) active = 'alternatives';
+        else if (matchesHeading(vis, CONSEQUENCES_BUCKET_HEADINGS)) active = 'consequences';
+        else active = null;
+        continue;
+      }
+    }
+    if (active) {
+      buckets[active].push(src.fenced[i] ? src.lines[i] : src.visibleLines[i]);
+    }
+  }
+
+  return {
+    problem: buckets.problem.join('\n').trim(),
+    decision: buckets.decision.join('\n').trim(),
+    alternatives: buckets.alternatives.join('\n').trim(),
+    consequences: buckets.consequences.join('\n').trim(),
+  };
+}
+
+function resolveNoteLink(fromRelPath, rawHref, slugToId, allIds) {
+  if (!rawHref) return '';
+  let targetHref = String(rawHref).trim();
+  if (targetHref.startsWith('<') && targetHref.endsWith('>')) {
+    targetHref = targetHref.slice(1, -1).trim();
+  }
+  if (!targetHref || targetHref.includes('://') || targetHref.startsWith('#') || targetHref.startsWith('mailto:')) {
+    return '';
+  }
+  targetHref = targetHref.split('#')[0].trim();
+  if (!targetHref || !targetHref.endsWith('.md')) return '';
+
+  const fromParts = String(fromRelPath || '').split('/');
+  fromParts.pop();
+  const segs = [...fromParts, ...targetHref.replace(/\\/g, '/').split('/')];
+  const resolved = [];
+  for (const s of segs) {
+    if (!s || s === '.') continue;
+    if (s === '..') resolved.pop();
+    else resolved.push(s);
+  }
+  const cleanTarget = resolved.join('/');
+
+  if (allIds && allIds.has(cleanTarget)) {
+    return cleanTarget;
+  }
+  if (slugToId && slugToId.has(cleanTarget)) {
+    return slugToId.get(cleanTarget);
+  }
+  const targetSlug = targetHref.replace(/\\/g, '/').split('/').pop().replace(/\.md$/, '');
+  if (slugToId && slugToId.has(targetSlug)) {
+    return slugToId.get(targetSlug);
+  }
+  return '';
+}
+
+function buildSlugIndex(relPaths) {
+  const slugCounts = new Map();
+  const slugToId = new Map();
+  const allIds = new Set();
+  for (const rel of relPaths) {
+    allIds.add(rel);
+    slugToId.set(rel, rel);
+    const slug = rel.split('/').pop().replace(/\.md$/, '');
+    slugCounts.set(slug, (slugCounts.get(slug) || 0) + 1);
+    slugToId.set(slug, rel);
+  }
+  for (const [slug, count] of slugCounts.entries()) {
+    if (count > 1) slugToId.delete(slug);
+  }
+  return { slugToId, allIds };
+}
+
+function parseNoteRecord(raw, relPath, slugToId = new Map(), allIds = null) {
+  const src = maskSource(raw);
+  const slug = relPath.split('/').pop().replace(/\.md$/, '');
+  const parts = relPath.split('/');
+  const lifecycle = parts[0];
+  const cls = parts[1] || 'architecture';
+
+  let title = slug;
+  const status = lifecycle;
+  let date = '';
+
+  const dMatch = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
+  if (dMatch) date = dMatch[1];
+
+  for (let i = 0; i < src.lines.length; i++) {
+    if (src.fenced[i] || src.commented[i]) continue;
+    const h1Match = /^# Agent Note[^:：]*[:：]\s*(.+)$/.exec(src.visibleLines[i]);
+    if (h1Match) {
+      title = h1Match[1].trim();
+      break;
+    }
+  }
+
+  const sections = extractNoteSections(raw);
+  const links = [];
+  const linkRe = /\[((?:\\.|[^\]])*)\]\(([^)]+)\)/g;
+
+  for (let i = 0; i < src.linkLines.length; i++) {
+    if (src.fenced[i] || src.commented[i]) continue;
+    const line = src.linkLines[i];
+    let m;
+    linkRe.lastIndex = 0;
+    while ((m = linkRe.exec(line)) !== null) {
+      const resolved = resolveNoteLink(relPath, m[2], slugToId, allIds);
+      if (resolved && resolved !== relPath) {
+        links.push(resolved);
+      }
+    }
+  }
+
+  return {
+    id: relPath,
+    slug,
+    lifecycle,
+    cls,
+    date,
+    title,
+    status,
+    problem: sections.problem,
+    decision: sections.decision,
+    alternatives: sections.alternatives,
+    consequences: sections.consequences,
+    outLinks: [...new Set(links)],
+    rawBody: raw,
+  };
+}
+
+function extractRejectedReason(rawBody, fallbackProblem = '') {
+  const src = maskSource(rawBody || '');
+  const line3 = src.lines[2] || '';
+  const m = /^(?:Status:\s*rejected|状态[:：]\s*(?:rejected|已否决))\s*[—–-]\s*(.+)$/i.exec(line3.trim());
+  if (m && m[1].trim()) return m[1].trim();
+  return fallbackProblem || '审慎否决，防止重犯。';
+}
+
+function splitAlternativeItems(altContent) {
+  if (!altContent) return [];
+  const src = maskSource(altContent);
+  const cleanLines = [];
+  for (let i = 0; i < src.lines.length; i++) {
+    if (src.commented[i]) continue;
+    cleanLines.push(src.fenced[i] ? src.lines[i] : src.visibleLines[i]);
+  }
+  const text = cleanLines.join('\n').trim();
+  if (!text || /^(?:无|无。|暂无|none|n\/a)$/i.test(text)) return [];
+
+  const blocks = text.split(/\n(?=###? |\s*[-*] )/);
+  const items = [];
+
+  for (const block of blocks) {
+    const trimmed = block.trim();
+    if (!trimmed) continue;
+
+    if (/^###?\s+/.test(trimmed)) {
+      const nl = trimmed.indexOf('\n');
+      const rawHead = (nl === -1 ? trimmed : trimmed.slice(0, nl)).replace(/^###?\s+/, '').trim();
+      const rawBody = nl === -1 ? '' : trimmed.slice(nl + 1).trim();
+      const heading = stripInlineFormatting(rawHead);
+      const reason = stripInlineFormatting(rawBody || rawHead);
+      if (heading.length > 1 && reason.length > 2) {
+        items.push({ heading, reason });
+      }
+      continue;
+    }
+
+    const bulletStripped = trimmed.replace(/^\s*[-*]\s+/, '').trim();
+    const boldSep = /^\*\*([^*]+)\*\*\s*(?:[—–:：]|-\s+)\s*([\s\S]+)$/.exec(bulletStripped);
+    if (boldSep) {
+      items.push({
+        heading: stripInlineFormatting(boldSep[1]),
+        reason: stripInlineFormatting(boldSep[2]),
+      });
+      continue;
+    }
+
+    const plain = stripInlineFormatting(bulletStripped);
+    if (plain.length <= 5) continue;
+    const sepMatch = /^([^—–:：\n]{2,40}?)\s*(?:[—–:：]|-\s+)\s*([\s\S]+)$/.exec(plain);
+    if (sepMatch) {
+      items.push({ heading: sepMatch[1].trim(), reason: sepMatch[2].trim() });
+    } else {
+      items.push({ heading: plain.slice(0, 45), reason: plain });
+    }
+  }
+  return items;
+}
+
+function stripInlineFormatting(s) {
+  return String(s || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderNoteMarkdown(text) {
+  if (!text) return '';
+  const normalized = String(text).replace(/\r\n?/g, '\n');
+
+  const codeBlocks = [];
+  let s = normalized.replace(/^\s{0,3}(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^\s{0,3}\1\s*$/gm, (_m, _fence, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+    return `\n\n\u0000CODEBLOCK_${idx}\u0000\n\n`;
+  });
+
+  const inlineCodes = [];
+  s = s.replace(/(`+)([^\n]*?)\1/g, (_m, _ticks, code) => {
+    const idx = inlineCodes.length;
+    inlineCodes.push(`<code>${escapeHtml(code)}</code>`);
+    return `\u0000INLINECODE_${idx}\u0000`;
+  });
+
+  s = escapeHtml(s);
+
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, linkText, escapedHref) => {
+    const rawHref = escapedHref
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .trim();
+
+    if (/^(?:javascript|data|vbscript):/i.test(rawHref)) {
+      return linkText;
+    }
+    const safeHref = escapeHtml(rawHref);
+    if (/^(?:https?:\/\/|mailto:)/i.test(rawHref)) {
+      return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--brand-blue);text-decoration:underline;">${linkText}</a>`;
+    }
+    return `<a href="#note" class="md-deep-link" data-deep-link="${safeHref}" style="color:var(--brand-cyan);text-decoration:underline;">${linkText}</a>`;
+  });
+
+  s = s.replace(/^###\s+(.*)$/gm, '<b>$1</b>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  s = s.replace(/^- (.*)$/gm, '• $1');
+
+  const html = s
+    .split(/\n{2,}/)
+    .map((p) => {
+      const trimmed = p.trim();
+      if (!trimmed) return '';
+      if (/^\u0000CODEBLOCK_\d+\u0000$/.test(trimmed)) return trimmed;
+      return `<p style="margin-bottom:10px;">${trimmed.replace(/\n/g, '<br>')}</p>`;
+    })
+    .filter(Boolean)
+    .join('');
+
+  return html
+    .replace(/\u0000INLINECODE_(\d+)\u0000/g, (_m, idx) => inlineCodes[Number(idx)] || '')
+    .replace(/\u0000CODEBLOCK_(\d+)\u0000/g, (_m, idx) => codeBlocks[Number(idx)] || '');
+}
+// END SHARED NOTE CORE
+
+const LIFECYCLES = ALL_LIFECYCLES;
 const STATUS_LABELS = { implemented: '已落地', proposed: '待评审', rejected: '已否决', archived: '已归档' };
 
 const CLASSES = ['architecture', 'feature', 'bug-fix', 'simplification', 'process', 'testing'];
@@ -829,8 +1319,11 @@ const STORE_NAME = 'handles';
 const Core = {
   nodes: [],
   byId: new Map(),
+  slugToId: new Map(),
+  allIds: new Set(),
   inCount: new Map(),
   outMap: new Map(),
+  noteRootPrefix: window.__NOTE_ROOT_PREFIX__ || 'docs/decisions',
   activeTab: 'baseline',
   dirHandle: null,
   lastSyncTime: 0,
@@ -878,113 +1371,30 @@ async function loadSavedDirHandle() {
   } catch { return null; }
 }
 
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function parseMarkdown(text) {
-  if (!text) return '';
-  let s = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  s = s.replace(/```([\s\S]*?)```/g, (m, c) => `<pre><code>${c.trim()}</code></pre>`);
-  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, linkText, href) => {
-    const cleanHref = href.trim();
-    if (/^(?:javascript|data|vbscript):/i.test(cleanHref)) {
-      return linkText;
-    }
-    const safeHref = escapeHtml(cleanHref);
-    return `<a href="javascript:void(0)" class="md-deep-link" data-deep-link="${safeHref}" style="color:var(--brand-cyan);text-decoration:underline;">${linkText}</a>`;
-  });
-  s = s.replace(/^- (.*)$/gm, '• $1');
-  return s.split(/\n{2,}/).map(p => {
-    p = p.trim();
-    if (!p) return '';
-    if (p.startsWith('<pre>')) return p;
-    return `<p style="margin-bottom:10px;">${p.replace(/\n/g, '<br>')}</p>`;
-  }).join('');
-}
-
-function parseNote(raw, relPath, slugToId = new Map()) {
-  const slug = relPath.split('/').pop().replace(/\.md$/, '');
-  const parts = relPath.split('/');
-  const lifecycle = parts[0];
-  const cls = parts[1] || 'architecture';
-
-  let title = slug;
-  let status = lifecycle;
-  let date = '';
-
-  const dMatch = /^(\d{4}-\d{2}-\d{2})/.exec(slug);
-  if (dMatch) date = dMatch[1];
-
-  const h1Match = /^# Agent Note[^:：]*[:：]\s*(.*)$/m.exec(raw);
-  if (h1Match) title = h1Match[1].trim();
-
-  function extractSection(pattern) {
-    const re = new RegExp(`^## (?:${pattern})\\s*\\n+([\\s\\S]*?)(?=^## |\\s*$)`, 'm');
-    const m = re.exec(raw);
-    return m ? m[1].trim() : '';
-  }
-
-  const problem = extractSection('Problem|问题');
-  const decision = extractSection('Decision|Proposal|决策|提案');
-  const alternatives = extractSection('Alternatives considered|曾考虑的替代方案|曾考虑的备选');
-  const consequences = extractSection('Consequences|后果');
-
-  const links = [];
-  for (const m of raw.matchAll(/\]\(([^)]+\.md)\)/g)) {
-    let targetHref = m[1].split('#')[0].trim();
-    if (targetHref.includes('://')) continue;
-    targetHref = targetHref.replace(/\.zh\.md$/, '.md');
-    const segs = `${lifecycle}/${cls}/${targetHref}`.split('/');
-    const resolved = [];
-    for (const s of segs) {
-      if (!s || s === '.') continue;
-      if (s === '..') resolved.pop();
-      else resolved.push(s);
-    }
-    const cleanTarget = resolved.join('/');
-
-    let finalTarget = '';
-    if (slugToId.has(cleanTarget)) {
-      finalTarget = slugToId.get(cleanTarget);
-    } else {
-      const targetSlug = targetHref.split('/').pop().replace(/\.md$/, '');
-      if (slugToId.has(targetSlug)) {
-        finalTarget = slugToId.get(targetSlug);
-      }
-    }
-    if (finalTarget && finalTarget !== relPath) {
-      links.push(finalTarget);
-    }
-  }
-
+async function resolveDecisionRootHandle(rootHandle) {
+  // 1. User selected project root containing docs/decisions
+  try {
+    const docsDir = await rootHandle.getDirectoryHandle('docs');
+    const decDir = await docsDir.getDirectoryHandle('decisions');
+    return { handle: decDir, prefix: 'docs/decisions' };
+  } catch {}
+  // 2. User selected docs/ directory containing decisions/
+  try {
+    const decDir = await rootHandle.getDirectoryHandle('decisions');
+    return { handle: decDir, prefix: rootHandle.name === 'docs' ? 'docs/decisions' : 'decisions' };
+  } catch {}
+  // 3. User selected the decisions directory directly
   return {
-    id: relPath,
-    slug,
-    lifecycle,
-    cls,
-    date,
-    title,
-    status,
-    problem,
-    decision,
-    alternatives,
-    consequences,
-    outLinks: [...new Set(links)],
-    rawBody: raw,
+    handle: rootHandle,
+    prefix: rootHandle.name === 'decisions' ? 'docs/decisions' : (window.__NOTE_ROOT_PREFIX__ || 'docs/decisions'),
   };
 }
 
 async function scanDirectory(rootHandle) {
   const notesMap = new Map();
+  const { handle: targetHandle, prefix } = await resolveDecisionRootHandle(rootHandle);
+  Core.noteRootPrefix = prefix;
+
   async function walk(dirHandle, currentPath = '') {
     for await (const entry of dirHandle.values()) {
       if (entry.name.startsWith('.')) continue;
@@ -992,16 +1402,17 @@ async function scanDirectory(rootHandle) {
       if (entry.kind === 'directory') {
         await walk(entry, subPath);
       } else if (entry.kind === 'file' && entry.name.endsWith('.md')) {
-        const isZh = entry.name.endsWith('.zh.md');
-        const cleanRel = isZh ? subPath.replace(/\.zh\.md$/, '.md') : subPath;
-        const parts = cleanRel.split('/');
-        if (parts.length >= 3 && LIFECYCLES.includes(parts[0])) {
+        const parts = subPath.split('/');
+        if (
+          parts.length === 3 &&
+          LIFECYCLES.includes(parts[0]) &&
+          AGENT_NOTE_CLASSES.includes(parts[1]) &&
+          isValidNoteFilename(parts[2])
+        ) {
           try {
             const file = await entry.getFile();
             const text = await file.text();
-            if (!notesMap.has(cleanRel) || isZh) {
-              notesMap.set(cleanRel, text);
-            }
+            notesMap.set(subPath, text);
           } catch (err) {
             console.warn('Read note error:', subPath, err);
           }
@@ -1010,24 +1421,12 @@ async function scanDirectory(rootHandle) {
     }
   }
 
-  let targetHandle = rootHandle;
-  try {
-    const agentsDir = await rootHandle.getDirectoryHandle('.agents');
-    targetHandle = await agentsDir.getDirectoryHandle('notes');
-  } catch {}
-
   await walk(targetHandle);
 
-  const slugToId = new Map();
-  for (const rel of notesMap.keys()) {
-    const slug = rel.split('/').pop().replace(/\.md$/, '');
-    slugToId.set(slug, rel);
-    slugToId.set(rel, rel);
-  }
-
+  const { slugToId, allIds } = buildSlugIndex([...notesMap.keys()]);
   const notes = [];
-  for (const [cleanRel, text] of notesMap.entries()) {
-    notes.push(parseNote(text, cleanRel, slugToId));
+  for (const [relPath, text] of notesMap.entries()) {
+    notes.push(parseNoteRecord(text, relPath, slugToId, allIds));
   }
   return notes;
 }
@@ -1038,13 +1437,17 @@ function ingestDataset(notes) {
   Core.inCount.clear();
   Core.outMap.clear();
 
+  const index = buildSlugIndex(notes.map(n => n.id));
+  Core.slugToId = index.slugToId;
+  Core.allIds = index.allIds;
+
   notes.forEach(n => {
     Core.byId.set(n.id, n);
-    Core.outMap.set(n.id, n.outLinks);
+    Core.outMap.set(n.id, n.outLinks || []);
   });
 
   notes.forEach(n => {
-    n.outLinks.forEach(target => {
+    (n.outLinks || []).forEach(target => {
       if (Core.byId.has(target)) {
         Core.inCount.set(target, (Core.inCount.get(target) || 0) + 1);
       }
@@ -1057,6 +1460,14 @@ function ingestDataset(notes) {
   document.getElementById('deck-onboarding').style.display = notes.length ? 'none' : 'flex';
 
   renderInterface();
+
+  if (Core.drawerId && document.getElementById('drawer-console').classList.contains('open')) {
+    if (Core.byId.has(Core.drawerId)) {
+      openConsole(Core.drawerId, { preserveScroll: true });
+    } else {
+      closeConsole();
+    }
+  }
 }
 
 function renderInterface() {
@@ -1278,7 +1689,7 @@ function renderAlternatives() {
     const altContent = n.alternatives;
 
     if (n.lifecycle === 'rejected') {
-      const crux = (n.rawBody || '').split('\n')[2]?.replace(/Status:\s*rejected\s*[—–-]/, '').trim() || n.problem || '审慎否决，防止重犯。';
+      const crux = extractRejectedReason(n.rawBody, n.problem);
       altItems.push({
         nodeId: n.id,
         title,
@@ -1289,31 +1700,15 @@ function renderAlternatives() {
       });
     }
     if (altContent) {
-      const parts = altContent.split(/\n(?=###? |- )/);
-      parts.forEach(p => {
-        const clean = p.replace(/^[-#* ]+/, '').trim()
-          .replace(/\*\*([^*]+)\*\*/g, '$1')
-          .replace(/\*\*/g, '')
-          .replace(/__([^_]+)__/g, '$1')
-          .replace(/`([^`]*)`/g, '$1')
-          .replace(/\[(.*?)\]\([^)]*\)/g, '$1');
-        if (clean.length > 5) {
-          const colonIdx = clean.indexOf('：') > -1 ? clean.indexOf('：') : clean.indexOf(':');
-          let heading = clean.slice(0, 45);
-          let reason = clean;
-          if (colonIdx > 0 && colonIdx < 35) {
-            heading = clean.slice(0, colonIdx);
-            reason = clean.slice(colonIdx + 1);
-          }
-          altItems.push({
-            nodeId: n.id,
-            title,
-            cls: n.cls,
-            discarded: heading,
-            crux: reason,
-            winner: `采纳决策: ${title}`
-          });
-        }
+      splitAlternativeItems(altContent).forEach(entry => {
+        altItems.push({
+          nodeId: n.id,
+          title,
+          cls: n.cls,
+          discarded: entry.heading,
+          crux: entry.reason,
+          winner: `采纳决策: ${title}`
+        });
       });
     }
   });
@@ -1374,7 +1769,7 @@ function renderDirectory() {
   }).join('') : '<div style="padding:40px;text-align:center;color:var(--text-tertiary);font-family:var(--font-mono);">// 没有匹配的决策记录</div>';
 }
 
-function openConsole(id) {
+function openConsole(id, opts = {}) {
   const n = Core.byId.get(id);
   if (!n) return;
 
@@ -1388,7 +1783,8 @@ function openConsole(id) {
   clsBadge.className = `class-badge cls-${n.cls}`;
   clsBadge.textContent = CLASS_LABELS[n.cls] || n.cls;
 
-  const anchor = `// Note: 见 .agents/notes/${n.id}`;
+  const rootPrefix = Core.noteRootPrefix || 'docs/decisions';
+  const anchor = `// Note: 见 ${rootPrefix}/${n.id}`;
   document.getElementById('dr-anchor-code').textContent = anchor;
   document.getElementById('btn-anchor-copy').onclick = () => {
     navigator.clipboard.writeText(anchor);
@@ -1406,13 +1802,13 @@ function openConsole(id) {
     ${(Core.inCount.get(n.id) || 0) ? `<span>·</span><span style="color:var(--brand-blue);font-weight:700;">被引用 ${Core.inCount.get(n.id)} 次</span>` : ''}
   `;
 
-  document.getElementById('dr-body-problem').innerHTML = parseMarkdown(n.problem) || '<span style="color:var(--text-tertiary);">（未独立分节说明问题）</span>';
-  document.getElementById('dr-body-decision').innerHTML = parseMarkdown(n.decision) || '<span style="color:var(--text-tertiary);">（未记录具体裁定事实）</span>';
-  document.getElementById('dr-body-alt').innerHTML = parseMarkdown(n.alternatives) || '<span style="color:var(--text-tertiary);">（无曾考虑的备选对比）</span>';
-  document.getElementById('dr-body-consequences').innerHTML = parseMarkdown(n.consequences) || '<span style="color:var(--text-tertiary);">（未详述工程后果）</span>';
+  document.getElementById('dr-body-problem').innerHTML = renderNoteMarkdown(n.problem) || '<span style="color:var(--text-tertiary);">（未独立分节说明问题）</span>';
+  document.getElementById('dr-body-decision').innerHTML = renderNoteMarkdown(n.decision) || '<span style="color:var(--text-tertiary);">（未记录具体裁定事实）</span>';
+  document.getElementById('dr-body-alt').innerHTML = renderNoteMarkdown(n.alternatives) || '<span style="color:var(--text-tertiary);">（无曾考虑的备选对比）</span>';
+  document.getElementById('dr-body-consequences').innerHTML = renderNoteMarkdown(n.consequences) || '<span style="color:var(--text-tertiary);">（未详述工程后果）</span>';
 
-  const incoming = Core.nodes.filter(x => x.outLinks.includes(n.id));
-  const outgoing = n.outLinks.map(t => Core.byId.get(t)).filter(Boolean);
+  const incoming = Core.nodes.filter(x => (x.outLinks || []).includes(n.id));
+  const outgoing = (n.outLinks || []).map(t => Core.byId.get(t)).filter(Boolean);
 
   let lineageHtml = '';
   if (outgoing.length) {
@@ -1440,8 +1836,9 @@ function openConsole(id) {
   }
   document.getElementById('dr-lineage-stream').innerHTML = lineageHtml;
 
-  // 打开新笔记前重置滚动位置，避免从上一篇的底部开始显示
-  document.querySelector('#drawer-console .console-body').scrollTop = 0;
+  if (!opts.preserveScroll) {
+    document.querySelector('#drawer-console .console-body').scrollTop = 0;
+  }
 
   document.getElementById('drawer-curtain').classList.add('open');
   document.getElementById('drawer-console').classList.add('open');
@@ -1449,17 +1846,16 @@ function openConsole(id) {
 }
 
 function closeConsole() {
+  Core.drawerId = null;
   document.getElementById('drawer-curtain').classList.remove('open');
   document.getElementById('drawer-console').classList.remove('open');
   history.replaceState(null, '', '#' + Core.activeTab);
 }
 
 function handleDeepLink(link) {
-  for (const n of Core.nodes) {
-    if (link.includes(n.slug)) {
-      openConsole(n.id);
-      return;
-    }
+  const resolved = resolveNoteLink(Core.drawerId || '', link, Core.slugToId, Core.allIds);
+  if (resolved && Core.byId.has(resolved)) {
+    openConsole(resolved);
   }
 }
 
