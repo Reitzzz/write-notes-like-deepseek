@@ -72,7 +72,7 @@ Status: <状态>
 
 - **备选方案真实且不设数量下限**：只记录当时真实权衡过的选项，先写它最强的理由再写否掉的具体驱动条件；只有 1 个就写 1 个，确实无备选时保留 `## Alternatives considered` 标题、正文写「无」，严禁凑数编造稻草人。
 - **`implemented` 只写现在时事实**：禁用 `## Proposal` / `## Plan` / `## Migration plan` / `## Acceptance criteria` 等提案期标题，不追加变更流水账。
-- **`## Consequences` 兼写收益与代价**：`simplification` 必须写明已知上限与重访触发信号；无对比基线时不用「更快/提升了」等相对量词。
+- **`## Consequences` 兼写收益与代价**：`simplification` 必须写明已知上限与重访触发信号；无对比基线时不用「更快/提升了」等相对量词；引用的路径与配置键须源自实读，实测数据与通过结论须可追溯来源、版本及适用范围。
 - 跨 Note 引用使用相对 Markdown 链接 `[标题](../../implemented/architecture/2026-…-….md)`。模板见 `templates/`，格式展开见 `references/note-format.md`。
 
 ## 3. 动手前检索与生命周期流转
