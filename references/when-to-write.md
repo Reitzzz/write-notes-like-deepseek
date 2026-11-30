@@ -34,13 +34,15 @@ Note 是与代码同步演进的「现行契约」，不是一次性发表的变
 
 ---
 
-## 3. `proposed` → `implemented` 同批改写清单
+## 3. `proposed` → `implemented` / `rejected` 流转清单
 
-1. 移动路径：`proposed/<class>/...` → `implemented/<class>/...`（保留原文件名首次提出日期）。
-2. 更新状态：`Status: proposed` → `Status: implemented`。
-3. 改写主体：`## Proposal` 改为现在时的 `## Decision`。
-4. 收敛验证与代价：`## Acceptance criteria` / `## Risks` 折入 `## Consequences`（兼写收益与代价）及可选的现在时 `## Verification`。
-5. 清理计划态残留：删除 `## Plan`、`## Migration plan`、待定开放问题等提案期小节。
+可先运行 `node "<skill-dir>/scripts/transition-agent-note.ts" docs/decisions/proposed/<class>/<file>.md --to <implemented|rejected> [--reason "<原因>"]` 无损移动文件、更新第 3 行状态并自动列出待修的入站链接、被移动笔记自身失效或重指向（`retargeted`）的出站链接及顶层文档引用：
+
+1. 移动路径：`proposed/<class>/...` → `implemented/<class>/...` 或 `rejected/<class>/...`（严格保留原文件名首次提出日期）。
+2. 更新状态：`Status: proposed`（或 `状态：已提议`） → `Status: implemented` 或 `Status: rejected — <原因>`。
+3. 修复链接：逐条修复脚本提示的入站链接、自身断链/重指向出站链接与顶层文档引用。
+4. 转 `implemented` 时同批改写正文：`## Proposal` 改为现在时的 `## Decision`，`## Acceptance criteria` / `## Risks` 折入 `## Consequences`（兼写收益与代价）及可选的现在时 `## Verification`，删除 `## Plan`、`## Migration plan` 等提案期小节；转 `rejected` 时冻结正文不改写。
+5. 跑完门禁校验确认全部通过。
 
 ---
 

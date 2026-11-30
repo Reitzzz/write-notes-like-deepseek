@@ -825,3 +825,176 @@ test('shared URL-decoded path matching works across check-note-drift and check-a
     assert.match(mutex.stderr, /mutually exclusive/);
   });
 });
+
+test('new-agent-note respects SKILL.md §0 legacy ADR and docs/ guards, preserves $ literals, and generates valid notes', () => {
+  // Case A: legacy docs/adr/0001-legacy.md must block creating docs/decisions/
+  withTempDir((dir) => {
+    mkdirSync(join(dir, 'docs/adr'), { recursive: true });
+    writeFileSync(join(dir, 'docs/adr/0001-legacy.md'), '# 1. Legacy ADR\n');
+
+    const legacyBlock = runScript(
+      'new-agent-note.ts',
+      ['--lifecycle', 'proposed', '--class', 'architecture', '--slug', 'new-way', '--title', 'New way'],
+      dir
+    );
+    assert.equal(legacyBlock.code, 1);
+    assert.match(legacyBlock.stderr, /legacy flat ADR/);
+    assert.equal(existsSync(join(dir, 'docs/decisions')), false);
+  });
+
+  // Case B: missing docs/ requires --init; flat root ADR inside docs/decisions/ blocked; valid creation & validation
+  withTempDir((dir) => {
+    const noDocs = runScript(
+      'new-agent-note.ts',
+      ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'first', '--title', 'First'],
+      dir
+    );
+    assert.equal(noDocs.code, 1);
+    assert.match(noDocs.stderr, /--init/);
+    assert.equal(existsSync(join(dir, 'docs/decisions')), false);
+
+    // With --init succeeds and preserves $1 / $& literally
+    const initOk = runScript(
+      'new-agent-note.ts',
+      [
+        '--lifecycle', 'proposed',
+        '--class', 'feature',
+        '--slug', 'price-rule',
+        '--title', '保留 $1 与 $& 字符',
+        '--date', '2026-11-30',
+        '--init',
+      ],
+      dir
+    );
+    assert.equal(initOk.code, 0, initOk.stderr);
+    const createdProposed = join(dir, 'docs/decisions/proposed/feature/2026-11-30-price-rule.md');
+    assert.ok(readFileSync(createdProposed, 'utf8').startsWith('# Agent Note: 保留 $1 与 $& 字符'));
+
+    // Duplicate target refuses to overwrite
+    const dupFail = runScript(
+      'new-agent-note.ts',
+      ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'price-rule', '--title', 'Dup', '--date', '2026-11-30'],
+      dir
+    );
+    assert.equal(dupFail.code, 1);
+
+    // Create implemented & rejected notes and verify all pass tree + format gates
+    const implOk = runScript(
+      'new-agent-note.ts',
+      ['--lifecycle', 'implemented', '--class', 'architecture', '--slug', 'core-boundary', '--title', '核心边界', '--date', '2026-11-30'],
+      dir
+    );
+    assert.equal(implOk.code, 0, implOk.stderr);
+
+    const rejOk = runScript(
+      'new-agent-note.ts',
+      ['--lifecycle', 'rejected', '--class', 'simplification', '--slug', 'drop-cache', '--title', '去掉缓存', '--reason', '延迟退化 $& 倍', '--date', '2026-11-30'],
+      dir
+    );
+    assert.equal(rejOk.code, 0, rejOk.stderr);
+    assert.match(readFileSync(join(dir, 'docs/decisions/rejected/simplification/2026-11-30-drop-cache.md'), 'utf8'), /Status: rejected — 延迟退化 \$& 倍/);
+
+    assert.equal(runScript('verify-agent-note-tree.ts', [], dir).code, 0);
+    assert.equal(runScript('verify-agent-note-format.ts', [], dir).code, 0);
+
+    // Bad inputs: invalid slug, newline title, missing/unexpected --reason, flat md in root
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'proposed', '--class', 'feature', '--slug', '../evil', '--title', 'X'], dir).code, 1);
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'bad.md', '--title', 'X'], dir).code, 1);
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'nl', '--title', 'line1\nline2'], dir).code, 1);
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'rejected', '--class', 'feature', '--slug', 'no-reason', '--title', 'X'], dir).code, 1);
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'extra-reason', '--title', 'X', '--reason', 'nope'], dir).code, 1);
+
+    writeFileSync(join(dir, 'docs/decisions/0001-flat.md'), '# Flat\n');
+    assert.equal(runScript('new-agent-note.ts', ['--lifecycle', 'proposed', '--class', 'feature', '--slug', 'blocked', '--title', 'X'], dir).code, 1);
+  });
+});
+
+test('transition-agent-note preserves CRLF/BOM/Chinese status, reports inbound + broken + retargeted outbound links, and enforces preflight', () => {
+  withTempDir((dir) => {
+    const propDir = join(dir, 'docs/decisions/proposed/feature');
+    const rejDir = join(dir, 'docs/decisions/rejected/feature');
+    mkdirSync(propDir, { recursive: true });
+    mkdirSync(rejDir, { recursive: true });
+
+    const alphaPath = join(propDir, '2026-11-20-alpha.md');
+    const peerPath = join(propDir, '2026-11-21-peer.md');
+    const sameNameProp = join(propDir, '2026-11-22-same-name.md');
+    const sameNameRej = join(rejDir, '2026-11-22-same-name.md');
+
+    const alphaRaw =
+      '\uFEFF# Agent Note: Alpha 提案\r\n' +
+      '\r\n' +
+      '状态：已提议\r\n' +
+      '\r\n' +
+      '## Problem\r\n\r\nP\r\n\r\n' +
+      '## Proposal\r\n\r\n参考 [peer](./2026-11-21-peer.md) 与 [same](./2026-11-22-same-name.md)。\r\n\r\n' +
+      '## Alternatives considered\r\n\r\n无\r\n\r\n' +
+      '## Acceptance criteria\r\n\r\nPass\r\n\r\n' +
+      '## Risks\r\n\r\nLow\r\n';
+    writeFileSync(alphaPath, alphaRaw, 'utf8');
+
+    writeFileSync(
+      peerPath,
+      '# Agent Note: Peer\n\nStatus: proposed\n\n## Problem\nP\n\n## Proposal\n依赖 [alpha](./2026-11-20-alpha.md)。\n\n## Alternatives considered\n无\n\n## Acceptance criteria\nPass\n\n## Risks\nLow\n'
+    );
+    writeFileSync(
+      sameNameProp,
+      '# Agent Note: Proposed same-name\n\nStatus: proposed\n\n## Problem\nP\n\n## Proposal\nD\n\n## Alternatives considered\n无\n\n## Acceptance criteria\nPass\n\n## Risks\nLow\n'
+    );
+    writeFileSync(
+      sameNameRej,
+      '# Agent Note: Rejected same-name\n\nStatus: rejected — 旧方案否决\n\n## Problem\nP\n\n## Proposal\nD\n\n## Alternatives considered\n无\n'
+    );
+    writeFileSync(join(dir, 'README.md'), 'Draft: docs/decisions/proposed/feature/2026-11-20-alpha.md\n');
+
+    // Preflight rejection: --to implemented with --reason must fail with zero disk mutation
+    const badReason = runScript('transition-agent-note.ts', [alphaPath, '--to', 'implemented', '--reason', 'invalid'], dir);
+    assert.equal(badReason.code, 1);
+    assert.equal(readFileSync(alphaPath, 'utf8'), alphaRaw);
+
+    // Transition alpha: proposed -> rejected
+    const toRej = runScript('transition-agent-note.ts', [alphaPath, '--to', 'rejected', '--reason', '复杂度过高'], dir);
+    assert.equal(toRej.code, 0, toRej.stderr);
+    assert.equal(existsSync(alphaPath), false);
+
+    const movedAlpha = join(rejDir, '2026-11-20-alpha.md');
+    const movedRaw = readFileSync(movedAlpha, 'utf8');
+    assert.ok(movedRaw.startsWith('\uFEFF# Agent Note: Alpha 提案\r\n\r\nStatus: rejected — 复杂度过高\r\n\r\n## Problem\r\n'));
+    assert.ok(!movedRaw.replace(/\r\n/g, '').includes('\n'), 'CRLF must be preserved verbatim');
+
+    // Output must list inbound link, broken outbound link, retargeted outbound link, and top-level README.md
+    assert.match(toRej.stdout, /proposed\/feature\/2026-11-21-peer\.md/);
+    assert.match(toRej.stdout, /\.\/2026-11-21-peer\.md \[broken\]/);
+    assert.match(toRej.stdout, /\.\/2026-11-22-same-name\.md \[retargeted: proposed\/feature\/2026-11-22-same-name\.md -> rejected\/feature\/2026-11-22-same-name\.md\]/);
+    assert.match(toRej.stdout, /- README\.md/);
+
+    // Before fixing links: format check passes (0), tree check fails (1) due to broken relative links
+    assert.equal(runScript('verify-agent-note-format.ts', [], dir).code, 0);
+    assert.equal(runScript('verify-agent-note-tree.ts', [], dir).code, 1);
+
+    // Fix reported inbound & outbound links -> all checks pass
+    writeFileSync(
+      peerPath,
+      readFileSync(peerPath, 'utf8').replace('./2026-11-20-alpha.md', '../../rejected/feature/2026-11-20-alpha.md')
+    );
+    writeFileSync(
+      movedAlpha,
+      movedRaw
+        .replace('./2026-11-21-peer.md', '../../proposed/feature/2026-11-21-peer.md')
+        .replace('./2026-11-22-same-name.md', '../../proposed/feature/2026-11-22-same-name.md')
+    );
+    assert.equal(runScript('verify-agent-note-tree.ts', [], dir).code, 0);
+    assert.equal(runScript('verify-agent-note-format.ts', [], dir).code, 0);
+
+    // Destination collision check on sameNameProp -> rejected (already exists) leaves source untouched
+    const collide = runScript('transition-agent-note.ts', [sameNameProp, '--to', 'rejected', '--reason', 'dup'], dir);
+    assert.equal(collide.code, 1);
+    assert.equal(existsSync(sameNameProp), true);
+
+    // Transition sameNameProp -> implemented succeeds and prints rewrite guidance
+    const toImpl = runScript('transition-agent-note.ts', [sameNameProp, '--to', 'implemented'], dir);
+    assert.equal(toImpl.code, 0, toImpl.stderr);
+    assert.equal(existsSync(join(dir, 'docs/decisions/implemented/feature/2026-11-22-same-name.md')), true);
+    assert.match(toImpl.stdout, /## Decision/);
+  });
+});

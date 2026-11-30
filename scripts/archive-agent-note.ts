@@ -4,7 +4,7 @@
  * validates all preconditions and existing manifest seals BEFORE any disk mutation.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -15,9 +15,8 @@ import {
   isInsideDir,
   isValidNoteFilename,
   sameFilePath,
-  walkAgentNoteTree,
 } from './agent-note-tree.ts';
-import { maskSource } from './note-core.mjs';
+import { findInboundActiveNoteLinks, findTopLevelDocReferences } from './note-refs.ts';
 
 interface Manifest {
   version: 1;
@@ -197,44 +196,7 @@ function main(): number {
   writeFileSync(manifestPath, JSON.stringify({ version: 1, files: sortedFiles }, null, 2) + '\n', 'utf8');
   console.log(`Sealed in archived/manifest.json with hash ${sha256.slice(0, 16)}...`);
 
-  const { notes } = walkAgentNoteTree();
-  const inboundFound: string[] = [];
-  const LINK_REGEX = /\[((?:\\.|[^\]])*)\]\(([^)]+)\)/g;
-
-  for (const note of notes) {
-    const noteFullPath = resolve(agentNoteRoot, note.rel);
-    const src = maskSource(readFileSync(noteFullPath, 'utf8'));
-    let hit = false;
-
-    for (let i = 0; i < src.linkLines.length && !hit; i++) {
-      if (src.fenced[i] || src.commented[i]) continue;
-      let match: RegExpExecArray | null;
-      LINK_REGEX.lastIndex = 0;
-      while ((match = LINK_REGEX.exec(src.linkLines[i])) !== null) {
-        let rawTarget = match[2]?.trim();
-        if (!rawTarget) continue;
-        if (rawTarget.startsWith('<') && rawTarget.endsWith('>')) {
-          rawTarget = rawTarget.slice(1, -1).trim();
-        }
-        if (
-          rawTarget.startsWith('http://') ||
-          rawTarget.startsWith('https://') ||
-          rawTarget.startsWith('#') ||
-          rawTarget.startsWith('mailto:')
-        ) {
-          continue;
-        }
-        const fileTarget = rawTarget.split('#')[0]?.trim();
-        if (!fileTarget) continue;
-        const resolvedTarget = resolve(dirname(noteFullPath), fileTarget);
-        if (sameFilePath(resolvedTarget, targetPath)) {
-          inboundFound.push(note.rel);
-          hit = true;
-          break;
-        }
-      }
-    }
-  }
+  const inboundFound = findInboundActiveNoteLinks(targetPath, agentNoteRoot);
 
   if (inboundFound.length > 0) {
     console.log('\n[Notice] The following active notes link to the archived note:');
@@ -247,22 +209,7 @@ function main(): number {
   }
 
   const codeRoot = resolve(process.env.AGENT_NOTE_CODE_ROOT || process.cwd());
-  const TOP_LEVEL_DOCS = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'CONTRIBUTING.md'];
-  const topDocRefs: string[] = [];
-  for (const docName of TOP_LEVEL_DOCS) {
-    const docPath = join(codeRoot, docName);
-    if (!existsSync(docPath)) continue;
-    try {
-      if (!statSync(docPath).isFile()) continue;
-    } catch {
-      continue;
-    }
-    if (sameFilePath(docPath, archivedPath)) continue;
-    const content = readFileSync(docPath, 'utf8');
-    if (content.includes(relToRoot) || content.includes(filename)) {
-      topDocRefs.push(docName);
-    }
-  }
+  const topDocRefs = findTopLevelDocReferences(relToRoot, filename, codeRoot, archivedPath);
 
   if (topDocRefs.length > 0) {
     console.log('\n[Notice] The following top-level repository docs reference the archived note:');

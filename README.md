@@ -208,7 +208,9 @@ node "<skill-dir>/scripts/verify-agent-note-format.ts"
 # 3. 封存区体检：归档笔记的头部布局、封印哈希、只增不改（没有 git 自动降级）
 node "<skill-dir>/scripts/verify-archived-agent-notes.ts"
 
-# 4. 老方案被取代，一键无损归档：前置校验封印 + 只插 Archived: 一行 + 列出谁还链着它
+# 4. 新建笔记、提案流转与老方案一键无损归档
+node "<skill-dir>/scripts/new-agent-note.ts" --lifecycle proposed --class <类别> --slug <slug> --title "<标题>"
+node "<skill-dir>/scripts/transition-agent-note.ts" docs/decisions/proposed/<类别>/<文件名>.md --to <implemented|rejected> [--reason "<原因>"]
 node "<skill-dir>/scripts/archive-agent-note.ts" docs/decisions/implemented/<类别>/<文件名>.md \
   --superseded-by docs/decisions/implemented/<类别>/<新笔记>.md
 

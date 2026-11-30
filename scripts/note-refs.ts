@@ -2,8 +2,9 @@
  * Shared Node-side reference extractors for Agent Note CLI tools.
  * Pure helpers only (zero CLI argument parsing or stdout/stderr side effects).
  */
-import { dirname, relative, resolve } from 'node:path';
-import { isInsideDir, sameFilePath } from './agent-note-tree.ts';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { isInsideDir, sameFilePath, walkAgentNoteTree } from './agent-note-tree.ts';
 import { maskSource } from './note-core.mjs';
 
 export const CODE_EXT = new Set([
@@ -328,4 +329,109 @@ export function extractBacktickPathCandidates(
   }
 
   return results;
+}
+
+export const TOP_LEVEL_REPO_DOCS = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'CONTRIBUTING.md'] as const;
+
+export function findInboundActiveNoteLinks(
+  oldTargetPath: string,
+  agentNoteRoot: string,
+  excludeNotePath?: string,
+): string[] {
+  const { notes } = walkAgentNoteTree(agentNoteRoot);
+  const inboundFound: string[] = [];
+
+  for (const note of notes) {
+    const noteFullPath = resolve(agentNoteRoot, note.rel);
+    if (excludeNotePath && sameFilePath(noteFullPath, excludeNotePath)) continue;
+    const raw = readFileSync(noteFullPath, 'utf8');
+    const links = extractNoteMarkdownLinks(raw, noteFullPath, agentNoteRoot, agentNoteRoot);
+    if (links.some((link) => sameFilePath(link.resolvedPath, oldTargetPath))) {
+      inboundFound.push(note.rel);
+    }
+  }
+
+  return inboundFound;
+}
+
+export interface AffectedOutboundLink {
+  lineNo: number;
+  rawTarget: string;
+  kind: 'broken' | 'retargeted';
+  oldTarget: string;
+  newTarget: string;
+}
+
+export function findAffectedOutboundLinks(
+  rawContent: string,
+  oldNotePath: string,
+  newNotePath: string,
+  agentNoteRoot: string,
+  codeRoot: string,
+): AffectedOutboundLink[] {
+  const links = extractNoteMarkdownLinks(rawContent, oldNotePath, agentNoteRoot, codeRoot);
+  const newNoteDir = dirname(newNotePath);
+  const affected: AffectedOutboundLink[] = [];
+
+  const displayTarget = (absPath: string): string => {
+    if (isInsideDir(agentNoteRoot, absPath)) {
+      return relative(agentNoteRoot, absPath).replace(/\\/g, '/');
+    }
+    if (isInsideDir(codeRoot, absPath)) {
+      return relative(codeRoot, absPath).replace(/\\/g, '/');
+    }
+    return absPath.replace(/\\/g, '/');
+  };
+
+  for (const link of links) {
+    if (!link.insideNoteRoot && !link.insideCodeRoot) continue;
+    if (sameFilePath(link.resolvedPath, oldNotePath)) continue;
+
+    const oldResolved = link.resolvedPath;
+    const newResolved = resolve(newNoteDir, link.fileTarget);
+
+    if (!existsSync(newResolved)) {
+      affected.push({
+        lineNo: link.lineNo,
+        rawTarget: link.rawTarget,
+        kind: 'broken',
+        oldTarget: displayTarget(oldResolved),
+        newTarget: displayTarget(newResolved),
+      });
+    } else if (!sameFilePath(oldResolved, newResolved)) {
+      affected.push({
+        lineNo: link.lineNo,
+        rawTarget: link.rawTarget,
+        kind: 'retargeted',
+        oldTarget: displayTarget(oldResolved),
+        newTarget: displayTarget(newResolved),
+      });
+    }
+  }
+
+  return affected;
+}
+
+export function findTopLevelDocReferences(
+  relToRoot: string,
+  filename: string,
+  codeRoot: string,
+  excludePath?: string,
+): string[] {
+  const hits: string[] = [];
+  for (const docName of TOP_LEVEL_REPO_DOCS) {
+    const docPath = join(codeRoot, docName);
+    if (!existsSync(docPath)) continue;
+    try {
+      if (!statSync(docPath).isFile()) continue;
+    } catch {
+      continue;
+    }
+    if (excludePath && sameFilePath(docPath, excludePath)) continue;
+    const content = readFileSync(docPath, 'utf8');
+    if (content.includes(relToRoot) || content.includes(filename)) {
+      hits.push(docName);
+    }
+  }
+  return hits;
 }
