@@ -212,9 +212,10 @@ node "<skill-dir>/scripts/verify-archived-agent-notes.ts"
 node "<skill-dir>/scripts/archive-agent-note.ts" docs/decisions/implemented/<类别>/<文件名>.md \
   --superseded-by docs/decisions/implemented/<类别>/<新笔记>.md
 
-# 5. 可选体检（只提醒不报错，不进 CI）：源码 // Note: 反向锚点 & implemented 正向路径/命令漂移线索
+# 5. 可选体检（只提醒不报错，不进 CI）：源码 // Note: 反向锚点、implemented 正向漂移线索 & 本次改动受影响决策
 node "<skill-dir>/scripts/check-note-anchors.ts"
 node "<skill-dir>/scripts/check-note-drift.ts"
+node "<skill-dir>/scripts/check-affected-notes.ts" [--staged | --base main]
 ```
 
 配进 `package.json`：

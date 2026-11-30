@@ -108,7 +108,7 @@ Status: <状态>
    ```sh
    node "<skill-dir>/scripts/archive-agent-note.ts" docs/decisions/implemented/<class>/<file>.md [--superseded-by docs/decisions/implemented/<class>/<new>.md]
    ```
-   自定义目录通过 `AGENT_NOTE_ROOT` 传入；决策看板构建（`build-board.ts`）、源码反向锚点体检（`check-note-anchors.ts`）、正向漂移线索体检（`check-note-drift.ts`）与 CI 接入说明见 `references/verification.md`。
+   自定义目录通过 `AGENT_NOTE_ROOT` 传入；决策看板构建（`build-board.ts`）、源码反向锚点体检（`check-note-anchors.ts`）、正向漂移线索体检（`check-note-drift.ts`）、Git diff 受影响决策提醒（`check-affected-notes.ts`）与 CI 接入说明见 `references/verification.md`。
 
 ## References
 

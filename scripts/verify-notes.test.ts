@@ -40,6 +40,7 @@ function runScript(scriptName: string, args: string[], cwd: string, extraEnv: Re
     cwd,
     env,
     encoding: 'utf8',
+    timeout: 15_000,
   });
   if (res.error) throw res.error;
   return {
@@ -602,5 +603,225 @@ test('archive-agent-note reports top-level repo doc references under AGENT_NOTE_
     assert.match(res.stdout, /- README\.md/);
     assert.ok(!res.stdout.includes('CONTRIBUTING.md'));
     assert.match(res.stdout, /check-note-anchors\.ts/);
+  });
+});
+
+test('check-affected-notes enforces snapshot isolation (--staged off-disk), nested untracked dirs, and two-commit --base (rename/delete/anchor removal/dir)', () => {
+  withTempDir((dir) => {
+    const git = (args: string[]) =>
+      execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd: dir, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+
+    git(['init']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test User']);
+
+    const implArch = join(dir, 'docs/decisions/implemented/architecture');
+    mkdirSync(implArch, { recursive: true });
+    mkdirSync(join(dir, 'src/auth'), { recursive: true });
+
+    const noteA = 'implemented/architecture/2026-11-20-note-a.md';
+    const noteB = 'implemented/architecture/2026-11-21-note-b.md';
+    const noteAuth = 'implemented/architecture/2026-11-22-auth.md';
+    const noteRemoved = 'implemented/architecture/2026-11-23-removed-anchor.md';
+
+    writeFileSync(
+      join(dir, 'docs/decisions', noteA),
+      '# Agent Note: Note A\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+    writeFileSync(
+      join(dir, 'docs/decisions', noteB),
+      '# Agent Note: Note B\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+    writeFileSync(
+      join(dir, 'docs/decisions', noteAuth),
+      [
+        '# Agent Note: Auth boundary',
+        '',
+        'Status: implemented',
+        '',
+        '## Problem',
+        'Protect auth.',
+        '',
+        '## Decision',
+        'Covers `src/auth/` directory and legacy entry [old](../../../../src/old-name.ts).',
+        '',
+        '## Alternatives considered',
+        '无',
+        '',
+        '## Consequences',
+        'C',
+        '',
+      ].join('\n')
+    );
+    writeFileSync(
+      join(dir, 'docs/decisions', noteRemoved),
+      '# Agent Note: Removed anchor\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    writeFileSync(join(dir, 'src/entry.ts'), 'export const v = 0;\n');
+    writeFileSync(join(dir, 'src/old-name.ts'), 'export const old = 1;\n');
+    writeFileSync(join(dir, 'src/auth/session.ts'), 'export const sess = 1;\n');
+    writeFileSync(
+      join(dir, 'src/to-delete.ts'),
+      `// Note: 约束 — 见 docs/decisions/${noteRemoved}\nexport const doomed = true;\n`
+    );
+    writeFileSync(
+      join(dir, 'src/strip-anchor.ts'),
+      `// Note: 唯一锚点 — 见 docs/decisions/${noteRemoved}\nexport const keep = true;\n`
+    );
+    writeFileSync(join(dir, 'src/unrelated.ts'), 'export const u = 1;\n');
+
+    git(['add', '.']);
+    git(['commit', '-m', 'chore: base commit']);
+    const baseCommit = git(['rev-parse', 'HEAD']);
+
+    // 1. Default working-tree mode must find anchors inside brand-new nested untracked directory
+    mkdirSync(join(dir, 'config/new'), { recursive: true });
+    writeFileSync(
+      join(dir, 'config/new/settings.ts'),
+      `// Note: 新目录配置 — 见 docs/decisions/${noteA}\nexport const cfg = 1;\n`
+    );
+    const untrackedRun = runScript('check-affected-notes.ts', ['--json'], dir);
+    assert.equal(untrackedRun.code, 0, untrackedRun.stderr);
+    const untrackedJson = JSON.parse(untrackedRun.stdout);
+    assert.ok(untrackedJson.changedFiles.includes('config/new/settings.ts'));
+    assert.ok(untrackedJson.affectedNotes.some((n: any) => n.note === noteA));
+    rmSync(join(dir, 'config'), { recursive: true, force: true });
+
+    // 2. --staged snapshot isolation: stage anchor A, change worktree to anchor B, remove docs/decisions/ from disk
+    writeFileSync(
+      join(dir, 'src/entry.ts'),
+      `// Note: 暂存指向 A — 见 docs/decisions/${noteA}\nexport const v = 1;\n`
+    );
+    git(['add', 'src/entry.ts']);
+    writeFileSync(
+      join(dir, 'src/entry.ts'),
+      `// Note: 工作区改为 B — 见 docs/decisions/${noteB}\nexport const v = 2;\n`
+    );
+    rmSync(join(dir, 'docs/decisions'), { recursive: true, force: true });
+
+    const stagedRun = runScript('check-affected-notes.ts', ['--staged', '--json'], dir);
+    assert.equal(stagedRun.code, 0, stagedRun.stderr);
+    const stagedJson = JSON.parse(stagedRun.stdout);
+    assert.deepEqual(
+      stagedJson.affectedNotes.map((n: any) => n.note),
+      [noteA],
+      'staged mode must read index snapshot (A), ignore worktree (B), and succeed without disk docs/decisions/'
+    );
+
+    // Restore worktree before creating 2nd commit
+    git(['checkout', '--', 'docs/decisions', 'src/entry.ts']);
+
+    // 3. Real 2nd commit for --base: rename old-name -> new-name, edit auth/session.ts, delete to-delete.ts, strip anchor, edit unrelated
+    git(['mv', 'src/old-name.ts', 'src/new-name.ts']);
+    writeFileSync(join(dir, 'src/auth/session.ts'), 'export const sess = 2;\n');
+    git(['rm', 'src/to-delete.ts']);
+    writeFileSync(join(dir, 'src/strip-anchor.ts'), 'export const keep = false;\n');
+    writeFileSync(join(dir, 'src/unrelated.ts'), 'export const u = 2;\n');
+    git(['add', '-A']);
+    git(['commit', '-m', 'feat: second commit']);
+
+    // Remove docs/decisions/ from working tree to prove --base reads HEAD tree, not disk
+    rmSync(join(dir, 'docs/decisions'), { recursive: true, force: true });
+
+    const baseRun = runScript('check-affected-notes.ts', ['--base', baseCommit, '--json'], dir);
+    assert.equal(baseRun.code, 0, baseRun.stderr);
+    const baseJson = JSON.parse(baseRun.stdout);
+    const byNote = new Map<string, any>(baseJson.affectedNotes.map((n: any) => [n.note, n]));
+
+    assert.ok(byNote.has(noteAuth), 'auth note must be hit by renamed old-name.ts and src/auth/session.ts');
+    const authFiles = byNote.get(noteAuth).triggers.map((t: any) => t.file);
+    assert.ok(authFiles.includes('src/old-name.ts'));
+    assert.ok(authFiles.includes('src/auth/session.ts'));
+
+    assert.ok(byNote.has(noteRemoved), 'removed-anchor note must be hit by deleted file and stripped anchor');
+    const remTriggers = byNote.get(noteRemoved).triggers;
+    assert.ok(remTriggers.some((t: any) => t.file === 'src/to-delete.ts' && t.reason === 'removed code anchor'));
+    assert.ok(remTriggers.some((t: any) => t.file === 'src/strip-anchor.ts' && t.reason === 'removed code anchor'));
+
+    // Unrelated file must not appear in any trigger
+    for (const rec of baseJson.affectedNotes) {
+      for (const t of rec.triggers) {
+        assert.notEqual(t.file, 'src/unrelated.ts');
+      }
+    }
+
+    // Invalid --base ref must exit 1
+    const badBase = runScript('check-affected-notes.ts', ['--base', 'deadbeefdeadbeef'], dir);
+    assert.equal(badBase.code, 1);
+    assert.match(badBase.stderr, /could not be resolved/);
+  });
+});
+
+test('shared URL-decoded path matching works across check-note-drift and check-affected-notes, and error contracts exit 1', () => {
+  withTempDir((dir) => {
+    const implDir = join(dir, 'docs/decisions/implemented/feature');
+    const pkgSrcDir = join(dir, 'packages/app/src');
+    mkdirSync(implDir, { recursive: true });
+    mkdirSync(pkgSrcDir, { recursive: true });
+
+    writeFileSync(join(pkgSrcDir, 'my file.ts'), 'export const space = 1;\n');
+    writeFileSync(join(pkgSrcDir, '中文模块.ts'), 'export const zh = 1;\n');
+    writeFileSync(join(pkgSrcDir, 'other.ts'), 'export const other = 1;\n');
+
+    const noteRel = 'implemented/feature/2026-11-28-encoded.md';
+    writeFileSync(
+      join(dir, 'docs/decisions', noteRel),
+      [
+        '# Agent Note: Encoded paths',
+        '',
+        'Status: implemented',
+        '',
+        '## Problem',
+        'Handle encoded paths.',
+        '',
+        '## Decision',
+        'Links [space](../../../../packages/app/src/my%20file.ts) and [zh](../../../../packages/app/src/%E4%B8%AD%E6%96%87%E6%A8%A1%E5%9D%97.ts).',
+        '',
+        '## Alternatives considered',
+        '无',
+        '',
+        '## Consequences',
+        'C',
+        '',
+      ].join('\n')
+    );
+
+    // check-note-drift must accept both URL-encoded links with zero broken link warnings
+    const driftOk = runScript('check-note-drift.ts', [], dir);
+    assert.equal(driftOk.code, 0, driftOk.stderr);
+    assert.match(driftOk.stdout, /\[broken repo links\] none/);
+
+    // check-affected-notes with custom AGENT_NOTE_CODE_ROOT subdir matches both encoded targets
+    const affectedSubdir = runScript('check-affected-notes.ts', ['--files', 'src/my file.ts,src/中文模块.ts', '--json'], dir, {
+      AGENT_NOTE_ROOT: join(dir, 'docs/decisions'),
+      AGENT_NOTE_CODE_ROOT: join(dir, 'packages/app'),
+    });
+    assert.equal(affectedSubdir.code, 0, affectedSubdir.stderr);
+    const subJson = JSON.parse(affectedSubdir.stdout);
+    assert.equal(subJson.affectedNotes.length, 1);
+    assert.equal(subJson.affectedNotes[0].note, noteRel);
+    assert.deepEqual(
+      subJson.affectedNotes[0].triggers.map((t: any) => t.file),
+      ['src/my file.ts', 'src/中文模块.ts']
+    );
+
+    // Zero hits in --json mode still returns valid JSON
+    const zeroHit = runScript('check-affected-notes.ts', ['--files', 'src/other.ts', '--json'], dir, {
+      AGENT_NOTE_ROOT: join(dir, 'docs/decisions'),
+      AGENT_NOTE_CODE_ROOT: join(dir, 'packages/app'),
+    });
+    assert.equal(zeroHit.code, 0, zeroHit.stderr);
+    const zeroJson = JSON.parse(zeroHit.stdout);
+    assert.deepEqual(zeroJson.affectedNotes, []);
+
+    // Failure contracts: non-git repo without --files -> exit 1; mutually exclusive flags -> exit 1
+    const nonGit = runScript('check-affected-notes.ts', [], dir);
+    assert.equal(nonGit.code, 1);
+    assert.match(nonGit.stderr, /not inside a git repository/);
+
+    const mutex = runScript('check-affected-notes.ts', ['--base', 'HEAD', '--staged'], dir);
+    assert.equal(mutex.code, 1);
+    assert.match(mutex.stderr, /mutually exclusive/);
   });
 });

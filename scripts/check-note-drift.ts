@@ -17,35 +17,15 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import {
-  agentNoteRoot,
-  getDisplayNoteRoot,
-  isInsideDir,
-  sameFilePath,
-  walkAgentNoteTree,
-} from './agent-note-tree.ts';
+import { agentNoteRoot, getDisplayNoteRoot, walkAgentNoteTree } from './agent-note-tree.ts';
 import { maskSource } from './note-core.mjs';
+import {
+  extractBacktickPathCandidates,
+  extractInlineCodeSpans,
+  extractNoteMarkdownLinks,
+} from './note-refs.ts';
 
 const MAX_REPORT_ITEMS = 30;
-
-const KNOWN_FILE_EXTS = new Set([
-  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
-  '.py', '.go', '.rs', '.java', '.kt', '.c', '.cc', '.cpp', '.h', '.hpp',
-  '.cs', '.rb', '.swift', '.php', '.vue', '.svelte',
-  '.json', '.jsonc', '.yml', '.yaml', '.toml', '.ini', '.env',
-  '.sh', '.bash', '.zsh', '.ps1', '.sql', '.md', '.mdx',
-  '.html', '.css', '.scss', '.xml', '.proto', '.graphql', '.lock', '.txt',
-]);
-
-const MIME_PREFIXES = new Set([
-  'application', 'text', 'image', 'audio', 'video', 'font', 'multipart', 'message',
-]);
-
-const PLACEHOLDER_PREFIXES = new Set([
-  'path', 'foo', 'bar', 'baz', 'example', 'your-project', 'my-app', 'project',
-]);
-
-const LINK_REGEX = /\[((?:\\.|[^\]])*)\]\(([^)]+)\)/g;
 const PKG_RUN_REGEX = /\b(?:npm|pnpm|yarn|bun)\s+run\s+([a-zA-Z0-9:_-]+)\b/g;
 
 function isExistingDir(p: string): boolean {
@@ -54,99 +34,6 @@ function isExistingDir(p: string): boolean {
   } catch {
     return false;
   }
-}
-
-function extractInlineCodeSpans(line: string): string[] {
-  const spans: string[] = [];
-  let i = 0;
-  const len = line.length;
-  while (i < len) {
-    if (line[i] !== '`') {
-      i++;
-      continue;
-    }
-    const tickStart = i;
-    while (i < len && line[i] === '`') i++;
-    const tickLen = i - tickStart;
-    const contentStart = i;
-    let searchPos = i;
-    let foundClose = -1;
-    while (searchPos < len) {
-      const nextTick = line.indexOf('`', searchPos);
-      if (nextTick === -1) break;
-      let endTick = nextTick;
-      while (endTick < len && line[endTick] === '`') endTick++;
-      if (endTick - nextTick === tickLen) {
-        foundClose = nextTick;
-        i = endTick;
-        break;
-      }
-      searchPos = endTick;
-    }
-    if (foundClose !== -1) {
-      spans.push(line.slice(contentStart, foundClose));
-    }
-  }
-  return spans;
-}
-
-function checkBacktickPath(
-  rawSpan: string,
-  noteDir: string,
-  codeRoot: string,
-  topLevelDirs: Set<string>,
-): string | null {
-  const token = rawSpan.trim();
-  if (!token || !token.includes('/')) return null;
-  if (/\s/.test(token)) return null;
-  if (token.includes('://')) return null;
-  if (token.startsWith('/') || token.startsWith('~/') || /^[A-Za-z]:[/\\]/.test(token)) return null;
-  if (token.startsWith('-') || token.startsWith('@')) return null;
-  if (token.includes('\\')) return null;
-  if (/[*?<>[\]{}$`'"()|;,!~]/.test(token) || token.includes('...') || token.includes('…')) return null;
-
-  let cleaned = token.split('#')[0] ?? '';
-  cleaned = cleaned.replace(/:\d+(?:-\d+)?(?::\d+)?$/, '');
-  if (!cleaned || cleaned.includes(':')) return null;
-
-  cleaned = cleaned.replace(/\/+$/, '');
-  if (!cleaned || !cleaned.includes('/')) return null;
-
-  const isDotSlash = cleaned.startsWith('./');
-  const isParentSlash = cleaned.startsWith('../');
-  const segs = cleaned.split('/').filter(Boolean);
-  if (segs.length < 2) return null;
-
-  if (!isDotSlash && !isParentSlash) {
-    const firstSeg = segs[0]!;
-    if (!topLevelDirs.has(firstSeg)) {
-      const lowerFirst = firstSeg.toLowerCase();
-      if (MIME_PREFIXES.has(lowerFirst) || PLACEHOLDER_PREFIXES.has(lowerFirst)) return null;
-      const lastSeg = segs[segs.length - 1]!;
-      const dotIdx = lastSeg.lastIndexOf('.');
-      const ext = dotIdx > 0 ? lastSeg.slice(dotIdx).toLowerCase() : '';
-      if (!KNOWN_FILE_EXTS.has(ext)) return null;
-    }
-  }
-
-  if (isDotSlash) {
-    const fromNote = resolve(noteDir, cleaned);
-    const fromRoot = resolve(codeRoot, cleaned);
-    if (existsSync(fromNote) || existsSync(fromRoot)) return null;
-    return token;
-  }
-
-  if (isParentSlash) {
-    const fromNote = resolve(noteDir, cleaned);
-    if (!isInsideDir(codeRoot, fromNote) && !sameFilePath(codeRoot, fromNote)) return null;
-    if (existsSync(fromNote)) return null;
-    return token;
-  }
-
-  const fromRoot = resolve(codeRoot, cleaned);
-  if (!isInsideDir(codeRoot, fromRoot) && !sameFilePath(codeRoot, fromRoot)) return null;
-  if (existsSync(fromRoot)) return null;
-  return token;
 }
 
 function printSection(title: string, items: string[]) {
@@ -221,66 +108,31 @@ function main(): number {
   for (const note of implemented) {
     const noteFullPath = resolve(agentNoteRoot, note.rel);
     const noteDir = dirname(noteFullPath);
-    const src = maskSource(readFileSync(noteFullPath, 'utf8'));
+    const raw = readFileSync(noteFullPath, 'utf8');
+    const src = maskSource(raw);
 
-    for (let i = 0; i < src.lines.length; i++) {
-      if (src.fenced[i] || src.commented[i]) continue;
-      const lineNo = i + 1;
-
-      // 1. Out-of-tree relative Markdown links (strictly relative to noteDir)
-      const linkLine = src.linkLines[i] ?? '';
-      LINK_REGEX.lastIndex = 0;
-      let linkMatch: RegExpExecArray | null;
-      while ((linkMatch = LINK_REGEX.exec(linkLine)) !== null) {
-        let rawTarget = linkMatch[2]?.trim();
-        if (!rawTarget) continue;
-
-        if (rawTarget.startsWith('<') && rawTarget.endsWith('>')) {
-          rawTarget = rawTarget.slice(1, -1).trim();
-        } else {
-          rawTarget = rawTarget.replace(/\s+(?:"[^"]*"|'[^']*')\s*$/, '').trim();
-        }
-
-        if (
-          rawTarget.startsWith('http://') ||
-          rawTarget.startsWith('https://') ||
-          rawTarget.startsWith('#') ||
-          rawTarget.startsWith('mailto:') ||
-          rawTarget.startsWith('javascript:') ||
-          rawTarget.startsWith('data:') ||
-          rawTarget.includes('…')
-        ) {
-          continue;
-        }
-
-        const fileTarget = rawTarget.split('#')[0]?.split('?')[0]?.trim();
-        if (!fileTarget || fileTarget.startsWith('/')) continue;
-
-        const resolvedTarget = resolve(noteDir, fileTarget);
-        if (isInsideDir(agentNoteRoot, resolvedTarget) || sameFilePath(agentNoteRoot, resolvedTarget)) {
-          continue; // internal decision-tree links are hard-gated by verify-agent-note-tree.ts
-        }
-        if (!isInsideDir(codeRoot, resolvedTarget) && !sameFilePath(codeRoot, resolvedTarget)) {
-          continue;
-        }
-        if (!existsSync(resolvedTarget)) {
-          brokenRepoLinks.push(`${note.rel}:${lineNo} — ${rawTarget}`);
-        }
+    // 1. Out-of-tree relative Markdown links (strictly relative to noteDir, URL-decoded)
+    for (const link of extractNoteMarkdownLinks(raw, noteFullPath, agentNoteRoot, codeRoot, src)) {
+      if (link.insideNoteRoot || !link.insideCodeRoot) continue;
+      if (!existsSync(link.resolvedPath)) {
+        brokenRepoLinks.push(`${note.rel}:${link.lineNo} — ${link.rawTarget}`);
       }
+    }
 
-      // 2 & 3. Inline backtick spans: repo path mentions and package scripts
-      const spans = extractInlineCodeSpans(src.visibleLines[i] ?? '');
-      const seenPathsOnLine = new Set<string>();
-      const seenScriptsOnLine = new Set<string>();
+    // 2. Inline backtick repo path mentions
+    for (const item of extractBacktickPathCandidates(raw, noteDir, codeRoot, topLevelDirs, src)) {
+      if (!item.candidatePaths.some((p) => existsSync(p))) {
+        missingPathMentions.push(`${note.rel}:${item.lineNo} — ${item.token}`);
+      }
+    }
 
-      for (const span of spans) {
-        const missingPath = checkBacktickPath(span, noteDir, codeRoot, topLevelDirs);
-        if (missingPath && !seenPathsOnLine.has(missingPath)) {
-          seenPathsOnLine.add(missingPath);
-          missingPathMentions.push(`${note.rel}:${lineNo} — ${missingPath}`);
-        }
-
-        if (pkgScripts !== null) {
+    // 3. Package script commands
+    if (pkgScripts !== null) {
+      for (let i = 0; i < src.visibleLines.length; i++) {
+        if (src.fenced[i] || src.commented[i]) continue;
+        const lineNo = i + 1;
+        const seenScriptsOnLine = new Set<string>();
+        for (const span of extractInlineCodeSpans(src.visibleLines[i] ?? '')) {
           PKG_RUN_REGEX.lastIndex = 0;
           let cmdMatch: RegExpExecArray | null;
           while ((cmdMatch = PKG_RUN_REGEX.exec(span)) !== null) {

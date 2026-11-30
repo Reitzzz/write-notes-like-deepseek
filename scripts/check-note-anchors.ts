@@ -9,25 +9,15 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { agentNoteRoot, getDisplayNoteRoot, sameFilePath, walkAgentNoteTree } from './agent-note-tree.ts';
+import { CODE_EXT, extractCodeAnchors } from './note-refs.ts';
 
 const codeRoot = resolve(process.env.AGENT_NOTE_CODE_ROOT || process.cwd());
 const noteRelPrefix = getDisplayNoteRoot(codeRoot, agentNoteRoot);
-const escapedPrefix = noteRelPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const CODE_EXT = new Set([
-  '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs',
-  '.py', '.go', '.rs', '.java', '.kt', '.c', '.cc', '.cpp', '.h', '.hpp',
-  '.cs', '.rb', '.swift', '.vue', '.svelte', '.php',
-]);
 const SKIP_DIR = new Set([
   'node_modules', '.git', 'dist', 'build', 'out', 'coverage', '.next',
   '.cache', 'vendor', 'target', '.venv', 'venv', '__pycache__',
 ]);
-
-const COMMENT_LINE_RE = /^\s*(?:\/\/|#|\/\*+|\*+|<!--)/;
-const EXPLICIT_ANCHOR_RE = /(?:\/\/|#|\/\*+|\*+|<!--)\s*Agent Note[:：]/i;
-const GENERIC_NOTE_RE = /(?:\/\/|#|\/\*+|\*+|<!--)\s*Note[:：]/;
-const PATH_RE = new RegExp(`${escapedPrefix}/([^\\s'"\`)>]+?\\.md)`);
 
 const anchorHits = new Map<string, string[]>();
 const dangling: string[] = [];
@@ -50,40 +40,20 @@ function walk(dir: string, depth: number) {
       continue;
     }
     const dot = entry.name.lastIndexOf('.');
-    if (dot === -1 || !CODE_EXT.has(entry.name.slice(dot))) continue;
+    if (dot === -1 || !CODE_EXT.has(entry.name.slice(dot).toLowerCase())) continue;
     const rel = relative(codeRoot, full).replace(/\\/g, '/');
-    const lines = readFileSync(full, 'utf8')
-      .replace(/^\uFEFF/, '')
-      .replace(/\r\n?/g, '\n')
-      .split('\n');
+    const content = readFileSync(full, 'utf8');
+    const { anchors, missingPathRefs } = extractCodeAnchors(content, rel, noteRelPrefix);
 
-    for (let i = 0; i < lines.length; i++) {
-      const l = lines[i];
-      const isGenericNote = GENERIC_NOTE_RE.test(l);
-      const isExplicitAgentNote = EXPLICIT_ANCHOR_RE.test(l);
-      if (!isGenericNote && !isExplicitAgentNote) continue;
-
-      let m = PATH_RE.exec(l);
-      // Support multiline JSDoc / block comments where path sits on the immediately following comment line
-      if (!m && i + 1 < lines.length && COMMENT_LINE_RE.test(lines[i + 1])) {
-        m = PATH_RE.exec(lines[i + 1]);
-      }
-
-      if (!m) {
-        // Only flag explicit `Agent Note:` or `Note:` lines that clearly attempted a decision reference
-        if (isExplicitAgentNote || /(?:见|参见|see)\s+\S*(?:decisions|notes)/i.test(l)) {
-          notePathRefs.push(`${rel}:${i + 1} — Note anchor without a ${noteRelPrefix}/...md path`);
-        }
-        continue;
-      }
-
-      const noteRel = m[1].split('#')[0].replace(/^\.\//, '');
-      const key = noteRel.replace(/\\/g, '/');
-      const list = anchorHits.get(key) ?? [];
-      list.push(`${rel}:${i + 1}`);
-      anchorHits.set(key, list);
-      if (!existsSync(join(agentNoteRoot, key))) {
-        dangling.push(`${rel}:${i + 1} — ${noteRelPrefix}/${key} does not exist`);
+    for (const ref of missingPathRefs) {
+      notePathRefs.push(ref);
+    }
+    for (const hit of anchors) {
+      const list = anchorHits.get(hit.noteKey) ?? [];
+      list.push(hit.location);
+      anchorHits.set(hit.noteKey, list);
+      if (!existsSync(join(agentNoteRoot, hit.noteKey))) {
+        dangling.push(`${hit.location} — ${noteRelPrefix}/${hit.noteKey} does not exist`);
       }
     }
   }
