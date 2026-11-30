@@ -90,7 +90,7 @@ Status: <状态>
 4. **`proposed` → `implemented` 同批改写**：移入 `implemented/<class>/`（文件名日期不变）→ `Status: implemented` → `## Proposal` 改为现在时 `## Decision` → `Acceptance criteria` / `Risks` 折入 `## Consequences`（或 `## Verification`） → 删除计划段落，与代码同批落盘。
 5. **取代与归档边界（按约束是否仍在生效判定）**：
    - 凡所有权边界、否定性保证、安全底线、重新引入条件或高危避坑结论**仍在约束当前与未来改动**，必须留在活跃区（保留原篇互链，或在完全接管时一字不漏迁入新篇活跃正文），**严禁把仍在生效的约束塞进日常检索跳过的 `archived/`**。
-   - 仅当旧决定的现行约束已全部失效或已由新篇完整接管、但保留快照对历史考据有价值时，运行 `archive-agent-note.ts` 封印归档（互链写在新笔记）；既无现行约束也无考据价值时，修完入站链接后直接物理删除。详见 `references/when-to-write.md` 与 `references/archiving.md`。
+   - 归档或物理删除前须逐条核清旧约束去向，并排查源码锚点、入站链接、宿主文档与代码调用面，不可凭单次 grep 下结论；仅当旧决定的现行约束已全部失效或已由新篇完整接管、但保留快照对历史考据有价值时，运行 `archive-agent-note.ts` 封印归档（互链写在新笔记）；既无现行约束也无考据价值时，修完入站链接后直接物理删除。详见 `references/when-to-write.md` 与 `references/archiving.md`。
 
 **澄清纪律**：仅当存在实质影响需求、对外契约或高成本取舍的未决问题时，才编号列出并附推荐项一次问清；**目标与方案已明确时直接实施代码与笔记，不搞「落笔前复述求确认」的二次停顿**。
 

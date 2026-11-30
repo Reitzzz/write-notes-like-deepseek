@@ -573,3 +573,34 @@ test('check-note-drift exits non-zero on broken config/package.json and handles 
     assert.match(monoPkg.stdout, /pnpm run lint \(not in root package\.json; check workspace packages\)/);
   });
 });
+
+test('archive-agent-note reports top-level repo doc references under AGENT_NOTE_CODE_ROOT and reminds anchor check', () => {
+  withTempDir((dir) => {
+    const repoRootDir = join(dir, 'host-repo');
+    const noteRootDir = join(dir, 'external-decisions');
+    const implDir = join(noteRootDir, 'implemented/feature');
+    mkdirSync(repoRootDir, { recursive: true });
+    mkdirSync(implDir, { recursive: true });
+
+    const notePath = join(implDir, '2026-11-22-legacy-flow.md');
+    writeFileSync(
+      notePath,
+      '# Agent Note: Legacy flow\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    writeFileSync(join(repoRootDir, 'AGENTS.md'), 'See implemented/feature/2026-11-22-legacy-flow.md for details.\n');
+    writeFileSync(join(repoRootDir, 'README.md'), 'Background: 2026-11-22-legacy-flow.md\n');
+    writeFileSync(join(repoRootDir, 'CONTRIBUTING.md'), 'Unrelated guide.\n');
+
+    const res = runScript('archive-agent-note.ts', [notePath], dir, {
+      AGENT_NOTE_ROOT: noteRootDir,
+      AGENT_NOTE_CODE_ROOT: repoRootDir,
+    });
+    assert.equal(res.code, 0, res.stderr);
+    assert.match(res.stdout, /\[Notice\] The following top-level repository docs reference the archived note:/);
+    assert.match(res.stdout, /- AGENTS\.md/);
+    assert.match(res.stdout, /- README\.md/);
+    assert.ok(!res.stdout.includes('CONTRIBUTING.md'));
+    assert.match(res.stdout, /check-note-anchors\.ts/);
+  });
+});

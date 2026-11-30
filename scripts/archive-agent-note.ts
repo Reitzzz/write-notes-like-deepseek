@@ -4,7 +4,7 @@
  * validates all preconditions and existing manifest seals BEFORE any disk mutation.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
@@ -245,6 +245,33 @@ function main(): number {
   } else {
     console.log('\nNo active notes link to this archived note.');
   }
+
+  const codeRoot = resolve(process.env.AGENT_NOTE_CODE_ROOT || process.cwd());
+  const TOP_LEVEL_DOCS = ['AGENTS.md', 'CLAUDE.md', 'README.md', 'CONTRIBUTING.md'];
+  const topDocRefs: string[] = [];
+  for (const docName of TOP_LEVEL_DOCS) {
+    const docPath = join(codeRoot, docName);
+    if (!existsSync(docPath)) continue;
+    try {
+      if (!statSync(docPath).isFile()) continue;
+    } catch {
+      continue;
+    }
+    if (sameFilePath(docPath, archivedPath)) continue;
+    const content = readFileSync(docPath, 'utf8');
+    if (content.includes(relToRoot) || content.includes(filename)) {
+      topDocRefs.push(docName);
+    }
+  }
+
+  if (topDocRefs.length > 0) {
+    console.log('\n[Notice] The following top-level repository docs reference the archived note:');
+    for (const docName of topDocRefs) {
+      console.log(`  - ${docName}`);
+    }
+    console.log('Please review and update their references if necessary.');
+  }
+  console.log('Tip: If your repository uses source code // Note: anchors, run check-note-anchors.ts to check for dangling anchors.');
 
   if (successorPath && successorRel) {
     const relLink = relative(dirname(successorPath), archivedPath).replace(/\\/g, '/');
