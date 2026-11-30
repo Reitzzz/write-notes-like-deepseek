@@ -12,6 +12,7 @@
     "verify-notes": "node scripts/verify-agent-note-tree.ts && node scripts/verify-agent-note-format.ts && node scripts/verify-archived-agent-notes.ts",
     "archive-agent-note": "node scripts/archive-agent-note.ts",
     "check-anchors": "node scripts/check-note-anchors.ts",
+    "check-drift": "node scripts/check-note-drift.ts",
     "sync-board-template": "node scripts/build-board.ts --sync-template",
     "init-board": "node scripts/build-board.ts --init board.html \"工程决策看板\"",
     "bundle-board": "node scripts/build-board.ts --bundle docs/decisions demo.html \"工程决策看板\"",

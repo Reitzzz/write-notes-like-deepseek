@@ -421,3 +421,155 @@ test('build-board rejects unknown flags and escapes project title HTML; check-no
     assert.match(anchorRun.stdout, /\[implemented notes without any code anchor\] 0 of 1/);
   });
 });
+
+test('check-note-drift two-phase mutation catches broken links, missing paths, wrong depth, and unknown scripts while ignoring noise', () => {
+  withTempDir((dir) => {
+    const implDir = join(dir, 'docs/decisions/implemented/architecture');
+    const propDir = join(dir, 'docs/decisions/proposed/feature');
+    mkdirSync(implDir, { recursive: true });
+    mkdirSync(propDir, { recursive: true });
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    mkdirSync(join(dir, 'scripts'), { recursive: true });
+
+    writeFileSync(join(dir, 'src/target.ts'), 'export const target = 1;\n');
+    writeFileSync(join(dir, 'src/other.ts'), 'export const other = 2;\n');
+    writeFileSync(join(dir, 'scripts/build.sh'), '#!/bin/sh\necho ok\n');
+    writeFileSync(join(dir, 'mvnw'), '#!/bin/sh\necho mvn\n');
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', scripts: { build: 'echo ok' } }));
+
+    writeFileSync(
+      join(implDir, '2026-11-20-peer.md'),
+      '# Agent Note: Peer\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    // Proposed note referencing not-yet-created targets must be ignored
+    writeFileSync(
+      join(propDir, '2026-11-29-future.md'),
+      [
+        '# Agent Note: Future',
+        '',
+        'Status: proposed',
+        '',
+        '## Problem',
+        'Future work [future](../../../../src/future-missing.ts) and `src/future-missing.ts` and `npm run future-cmd`.',
+        '',
+        '## Proposal',
+        'Add later.',
+        '',
+        '## Alternatives considered',
+        '无',
+        '',
+        '## Acceptance criteria',
+        'Pass.',
+        '',
+        '## Risks',
+        'None.',
+        '',
+      ].join('\n')
+    );
+
+    const driftNotePath = join(implDir, '2026-11-28-drift.md');
+    const baseLines = [
+      '# Agent Note: Drift fixture',                                                        // L1
+      '',                                                                                   // L2
+      'Status: implemented',                                                                // L3
+      '',                                                                                   // L4
+      '## Problem',                                                                         // L5
+      'Track repo targets without false positives.',                                        // L6
+      '',                                                                                   // L7
+      '## Decision',                                                                        // L8
+      'Entry link [target](../../../../src/target.ts) and peer [peer](./2026-11-20-peer.md).', // L9
+      'Files `src/target.ts:12`, `./scripts/build.sh`, `./mvnw`, `./2026-11-20-peer.md`.',  // L10
+      'Run `npm run build` to build.',                                                      // L11
+      'Noise: `/var/lib/user-data.sh`, `/api/v1/config.json`, `~/cfg/a.json`, `C:\\a\\b.ts`.', // L12
+      'More noise: `docs/decisions/<class>/x.md`, `src/*.ts`, `application/json`, `CRLF/LF`, `@scope/pkg`.', // L13
+      '<!-- `src/ghost-in-comment.ts` [ghost](../../../../src/ghost-in-comment.ts) -->',    // L14
+      '```md',                                                                              // L15
+      '`src/ghost-in-fence.ts` [ghost](../../../../src/ghost-in-fence.ts) `npm run ghost`', // L16
+      '```',                                                                                // L17
+      '',                                                                                   // L18
+      '## Alternatives considered',                                                         // L19
+      '无',                                                                                 // L20
+      '',                                                                                   // L21
+      '## Consequences',                                                                    // L22
+      'Verified.',                                                                          // L23
+    ];
+    writeFileSync(driftNotePath, baseLines.join('\n') + '\n');
+
+    // Phase 1: all referenced files and scripts exist at exact expected locations -> zero leads
+    const phase1 = runScript('check-note-drift.ts', [], dir);
+    assert.equal(phase1.code, 0, phase1.stderr);
+    assert.match(phase1.stdout, /\[broken repo links\] none/);
+    assert.match(phase1.stdout, /\[missing path mentions\] none/);
+    assert.match(phase1.stdout, /\[unknown package scripts\] none/);
+
+    // Phase 2: remove real targets, remove script, and add a wrong-depth link (../../../src/other.ts -> docs/src/other.ts)
+    rmSync(join(dir, 'src/target.ts'));
+    rmSync(join(dir, 'scripts/build.sh'));
+    rmSync(join(dir, 'mvnw'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'fixture', scripts: {} }));
+    writeFileSync(
+      driftNotePath,
+      [...baseLines, 'Wrong depth link [other](../../../src/other.ts).'].join('\n') + '\n' // L24
+    );
+
+    const phase2 = runScript('check-note-drift.ts', [], dir);
+    assert.equal(phase2.code, 0, phase2.stderr);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:9 — \.\.\/\.\.\/\.\.\/\.\.\/src\/target\.ts/);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:24 — \.\.\/\.\.\/\.\.\/src\/other\.ts/);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:10 — src\/target\.ts:12/);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:10 — \.\/scripts\/build\.sh/);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:10 — \.\/mvnw/);
+    assert.match(phase2.stdout, /implemented\/architecture\/2026-11-28-drift\.md:11 — npm run build/);
+
+    // Noise and existing peer must remain absent
+    assert.ok(!phase2.stdout.includes('2026-11-20-peer.md'));
+    assert.ok(!phase2.stdout.includes('/var/lib/user-data.sh'));
+    assert.ok(!phase2.stdout.includes('/api/v1/config.json'));
+    assert.ok(!phase2.stdout.includes('ghost-in-fence'));
+    assert.ok(!phase2.stdout.includes('ghost-in-comment'));
+    assert.ok(!phase2.stdout.includes('future-missing'));
+  });
+});
+
+test('check-note-drift exits non-zero on broken config/package.json and handles missing package.json or workspaces', () => {
+  withTempDir((dir) => {
+    // Missing decision root -> exit 1
+    const missingRoot = runScript('check-note-drift.ts', [], dir, {
+      AGENT_NOTE_ROOT: join(dir, 'no-such-decisions'),
+    });
+    assert.equal(missingRoot.code, 1);
+    assert.match(missingRoot.stderr, /decision directory not found/);
+
+    const implDir = join(dir, 'docs/decisions/implemented/process');
+    mkdirSync(implDir, { recursive: true });
+    writeFileSync(
+      join(implDir, '2026-11-28-cmd.md'),
+      '# Agent Note: Cmd\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nRun `pnpm run lint`.\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    // Invalid AGENT_NOTE_CODE_ROOT -> exit 1
+    const badCodeRoot = runScript('check-note-drift.ts', [], dir, {
+      AGENT_NOTE_CODE_ROOT: join(dir, 'no-such-code-root'),
+    });
+    assert.equal(badCodeRoot.code, 1);
+    assert.match(badCodeRoot.stderr, /code root directory not found/);
+
+    // No package.json (e.g., Python/Go repo) -> skip script check and exit 0
+    const noPkg = runScript('check-note-drift.ts', [], dir);
+    assert.equal(noPkg.code, 0, noPkg.stderr);
+    assert.match(noPkg.stdout, /script check skipped/);
+
+    // Malformed package.json -> exit 1
+    writeFileSync(join(dir, 'package.json'), '{ bad json');
+    const badPkg = runScript('check-note-drift.ts', [], dir);
+    assert.equal(badPkg.code, 1);
+    assert.match(badPkg.stderr, /failed to parse/);
+
+    // Valid monorepo package.json with workspaces -> exit 0 with workspace hint
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'mono', workspaces: ['packages/*'], scripts: {} }));
+    const monoPkg = runScript('check-note-drift.ts', [], dir);
+    assert.equal(monoPkg.code, 0, monoPkg.stderr);
+    assert.match(monoPkg.stdout, /pnpm run lint \(not in root package\.json; check workspace packages\)/);
+  });
+});
