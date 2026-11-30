@@ -7,7 +7,10 @@
 将 `<skill-dir>` 替换为本 Skill 实际安装目录：
 
 ```sh
-# 1. 目录树与内部相对链接校验（若 docs/decisions 不存在则报错退出 1）
+# 0. 统一门禁入口（推荐：单进程顺序跑完目录树、格式与归档封印校验，支持 --json 机器输出）
+node "<skill-dir>/scripts/verify-notes.ts" [--json]
+
+# 1. 目录树与内部相对链接校验（独立兼容入口；若 docs/decisions 不存在则报错退出 1）
 node "<skill-dir>/scripts/verify-agent-note-tree.ts"
 
 # 2. 头块、中英章节骨架、禁用提案标题与备选节校验
@@ -45,7 +48,7 @@ node "<skill-dir>/scripts/check-affected-notes.ts" [--base <ref> | --staged | --
 ```json
 {
   "scripts": {
-    "verify-notes": "node <skill-dir>/scripts/verify-agent-note-tree.ts && node <skill-dir>/scripts/verify-agent-note-format.ts && node <skill-dir>/scripts/verify-archived-agent-notes.ts"
+    "verify-notes": "node <skill-dir>/scripts/verify-notes.ts"
   }
 }
 ```

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -996,5 +996,164 @@ test('transition-agent-note preserves CRLF/BOM/Chinese status, reports inbound +
     assert.equal(toImpl.code, 0, toImpl.stderr);
     assert.equal(existsSync(join(dir, 'docs/decisions/implemented/feature/2026-11-22-same-name.md')), true);
     assert.match(toImpl.stdout, /## Decision/);
+  });
+});
+
+test('standalone verify-agent-note-* CLI scripts fail (exit 1) identically from real path and directory junction/symlink', () => {
+  withTempDir((dir) => {
+    const implDir = join(dir, 'docs/decisions/implemented/architecture');
+    const archDir = join(dir, 'docs/decisions/archived/architecture');
+    mkdirSync(implDir, { recursive: true });
+    mkdirSync(archDir, { recursive: true });
+
+    // Deliberately broken active note (broken internal link + missing ## Alternatives considered)
+    writeFileSync(
+      join(implDir, '2026-11-28-broken.md'),
+      '# Agent Note: Broken\n\nStatus: implemented\n\n## Problem\n[dead](./2026-01-01-nope.md)\n\n## Decision\nD\n\n## Consequences\nC\n'
+    );
+    // Unsealed archived note (missing manifest.json)
+    writeFileSync(
+      join(archDir, '2026-11-20-unsealed.md'),
+      '# Agent Note: Unsealed\n\nStatus: implemented\nArchived: 2026-11-25\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    const junctionScriptsDir = join(dir, 'linked-scripts');
+    symlinkSync(__dirname, junctionScriptsDir, process.platform === 'win32' ? 'junction' : 'dir');
+
+    const runAbs = (absScriptPath: string) => {
+      const env: Record<string, string> = { ...process.env } as Record<string, string>;
+      delete env.AGENT_NOTE_ROOT;
+      delete env.AGENT_NOTE_ARCHIVE_BASE_REF;
+      delete env.AGENT_NOTE_CODE_ROOT;
+      const res = spawnSync(process.execPath, [absScriptPath], {
+        cwd: dir,
+        env,
+        encoding: 'utf8',
+        timeout: 15_000,
+      });
+      if (res.error) throw res.error;
+      return res.status ?? -1;
+    };
+
+    for (const script of [
+      'verify-agent-note-tree.ts',
+      'verify-agent-note-format.ts',
+      'verify-archived-agent-notes.ts',
+    ]) {
+      assert.equal(runAbs(join(__dirname, script)), 1, `${script} must exit 1 from real path`);
+      assert.equal(runAbs(join(junctionScriptsDir, script)), 1, `${script} must exit 1 from junction/symlink path`);
+    }
+  });
+});
+
+test('verify-notes unified runner outputs parseable JSON on pass & fail, isolates check errors, and preserves standalone --write', () => {
+  withTempDir((dir) => {
+    // Missing decision root -> exit 1 with valid JSON stdout
+    const missingJsonRes = runScript('verify-notes.ts', ['--json'], dir);
+    assert.equal(missingJsonRes.code, 1);
+    const missingParsed = JSON.parse(missingJsonRes.stdout);
+    assert.equal(missingParsed.ok, false);
+    assert.equal(missingParsed.checks.tree.ok, false);
+
+    // Prepare mixed failures: structure error (INDEX.md) + format error (missing Alternatives) + unsealed archive
+    const implDir = join(dir, 'docs/decisions/implemented/feature');
+    const archDir = join(dir, 'docs/decisions/archived/feature');
+    mkdirSync(implDir, { recursive: true });
+    mkdirSync(archDir, { recursive: true });
+
+    writeFileSync(join(dir, 'docs/decisions/INDEX.md'), '# Forbidden index\n');
+    const badNote = join(implDir, '2026-11-28-missing-alt.md');
+    writeFileSync(
+      badNote,
+      '# Agent Note: Missing alt\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Consequences\nC\n'
+    );
+    writeFileSync(
+      join(archDir, '2026-11-20-old.md'),
+      '# Agent Note: Old\n\nStatus: implemented\nArchived: 2026-11-25\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+
+    const failJsonRes = runScript('verify-notes.ts', ['--json'], dir);
+    assert.equal(failJsonRes.code, 1);
+    const failParsed = JSON.parse(failJsonRes.stdout);
+    assert.equal(failParsed.ok, false);
+    assert.equal(failParsed.checks.tree.ok, false);
+    assert.equal(failParsed.checks.format.ok, false);
+    assert.equal(failParsed.checks.archived.ok, false);
+
+    // Ensure structure errors stay strictly in checks.tree.errors and do NOT leak into checks.format.errors
+    assert.ok(failParsed.checks.tree.errors.some((e: string) => e.startsWith('structure:')));
+    assert.ok(!failParsed.checks.format.errors.some((e: string) => e.startsWith('structure:')));
+    assert.ok(failParsed.checks.format.errors.some((e: string) => e.startsWith('format:')));
+    assert.ok(failParsed.checks.archived.errors.some((e: string) => e.startsWith('archived:')));
+
+    // Fix structure + format, seal archive via standalone --write, then verify-notes --json passes
+    rmSync(join(dir, 'docs/decisions/INDEX.md'));
+    writeFileSync(
+      badNote,
+      '# Agent Note: Fixed\n\nStatus: implemented\n\n## Problem\nP\n\n## Decision\nD\n\n## Alternatives considered\n无\n\n## Consequences\nC\n'
+    );
+    const writeRes = runScript('verify-archived-agent-notes.ts', ['--write'], dir);
+    assert.equal(writeRes.code, 0, writeRes.stderr);
+
+    const passJsonRes = runScript('verify-notes.ts', ['--json'], dir);
+    assert.equal(passJsonRes.code, 0, passJsonRes.stderr);
+    const passParsed = JSON.parse(passJsonRes.stdout);
+    assert.equal(passParsed.ok, true);
+    assert.equal(passParsed.noteCount, 1);
+    assert.equal(passParsed.checks.archived.archivedCount, 1);
+    assert.equal(passParsed.checks.archived.sealCount, 1);
+    assert.deepEqual(passParsed.errors, []);
+  });
+});
+
+test('check-note-drift handles dotted scripts and multiple commands in one backtick span without hanging or misparsing ellipsis', () => {
+  withTempDir((dir) => {
+    const implDir = join(dir, 'docs/decisions/implemented/process');
+    mkdirSync(implDir, { recursive: true });
+
+    writeFileSync(
+      join(implDir, '2026-11-28-dotted.md'),
+      [
+        '# Agent Note: Dotted scripts',
+        '',
+        'Status: implemented',
+        '',
+        '## Problem',
+        'Verify multi-command and dotted package scripts.',
+        '',
+        '## Decision',
+        'Run `npm run build.prod && npm run lint` and `npm run build.` (placeholder `npm run ...` ignored).',
+        '',
+        '## Alternatives considered',
+        '无',
+        '',
+        '## Consequences',
+        'C',
+        '',
+      ].join('\n')
+    );
+
+    // Phase 1: all referenced real scripts exist -> zero unknown scripts
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'dotted', scripts: { 'build.prod': 'echo p', lint: 'echo l', build: 'echo b' } })
+    );
+    const okRun = runScript('check-note-drift.ts', [], dir);
+    assert.equal(okRun.code, 0, okRun.stderr);
+    assert.match(okRun.stdout, /\[unknown package scripts\] none/);
+
+    // Phase 2: remove build.prod and lint, keep build -> both reported once, build and ... not reported
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'dotted', scripts: { build: 'echo b' } })
+    );
+    const missingRun = runScript('check-note-drift.ts', [], dir);
+    assert.equal(missingRun.code, 0, missingRun.stderr);
+    const buildProdHits = missingRun.stdout.match(/npm run build\.prod/g) ?? [];
+    const lintHits = missingRun.stdout.match(/npm run lint/g) ?? [];
+    assert.equal(buildProdHits.length, 1);
+    assert.equal(lintHits.length, 1);
+    assert.ok(!/— npm run build(?:\s|$)/.test(missingRun.stdout));
+    assert.ok(!missingRun.stdout.includes('npm run ...'));
   });
 });

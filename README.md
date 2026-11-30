@@ -199,7 +199,10 @@ docs/decisions/
 > 校验脚本通过 Node.js 24 原生运行，无需安装第三方包。以下命令在宿主项目根目录执行，将 `<skill-dir>` 替换为实际安装路径，默认检查当前目录下的 `docs/decisions/`（可通过 `AGENT_NOTE_ROOT` 覆盖）。
 
 ```bash
-# 1. 目录、类别、文件名、笔记之间的相对链接
+# 0. 统一门禁总入口（推荐，单命令一次跑完以下三项并支持 --json 机器输出）
+node "<skill-dir>/scripts/verify-notes.ts" [--json]
+
+# 1. 目录、类别、文件名、笔记之间的相对链接（独立脚本保持兼容）
 node "<skill-dir>/scripts/verify-agent-note-tree.ts"
 
 # 2. 头部与骨架：状态行、必备小节、备选方案必填、implemented 禁用提案标题
@@ -225,7 +228,7 @@ node "<skill-dir>/scripts/check-affected-notes.ts" [--staged | --base main]
 ```json
 {
   "scripts": {
-    "verify-notes": "node <skill-dir>/scripts/verify-agent-note-tree.ts && node <skill-dir>/scripts/verify-agent-note-format.ts && node <skill-dir>/scripts/verify-archived-agent-notes.ts",
+    "verify-notes": "node <skill-dir>/scripts/verify-notes.ts",
     "archive-note": "node <skill-dir>/scripts/archive-agent-note.ts"
   }
 }

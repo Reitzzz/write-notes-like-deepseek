@@ -26,7 +26,7 @@ import {
 } from './note-refs.ts';
 
 const MAX_REPORT_ITEMS = 30;
-const PKG_RUN_REGEX = /\b(?:npm|pnpm|yarn|bun)\s+run\s+([a-zA-Z0-9:_-]+)\b/g;
+const PKG_RUN_REGEX = /\b((?:npm|pnpm|yarn|bun)\s+run)\s+([a-zA-Z0-9:._-]+)(?![a-zA-Z0-9:._-])/g;
 
 function isExistingDir(p: string): boolean {
   try {
@@ -136,13 +136,16 @@ function main(): number {
           PKG_RUN_REGEX.lastIndex = 0;
           let cmdMatch: RegExpExecArray | null;
           while ((cmdMatch = PKG_RUN_REGEX.exec(span)) !== null) {
-            const scriptName = cmdMatch[1]!;
-            if (!pkgScripts.has(scriptName) && !seenScriptsOnLine.has(cmdMatch[0])) {
-              seenScriptsOnLine.add(cmdMatch[0]);
+            const cmdPrefix = cmdMatch[1]!;
+            const scriptName = cmdMatch[2]!.replace(/\.+$/, '');
+            if (!scriptName || scriptName.startsWith('.')) continue;
+            const normalizedCmd = `${cmdPrefix} ${scriptName}`;
+            if (!pkgScripts.has(scriptName) && !seenScriptsOnLine.has(normalizedCmd)) {
+              seenScriptsOnLine.add(normalizedCmd);
               const noteSuffix = hasWorkspaces
                 ? ' (not in root package.json; check workspace packages)'
                 : '';
-              unknownPkgScripts.push(`${note.rel}:${lineNo} — ${cmdMatch[0]}${noteSuffix}`);
+              unknownPkgScripts.push(`${note.rel}:${lineNo} — ${normalizedCmd}${noteSuffix}`);
             }
           }
         }

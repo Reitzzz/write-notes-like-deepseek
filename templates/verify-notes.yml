@@ -29,6 +29,8 @@ jobs:
         env:
           AGENT_NOTE_ARCHIVE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          node <skill-dir>/scripts/verify-agent-note-tree.ts
-          node <skill-dir>/scripts/verify-agent-note-format.ts
-          node <skill-dir>/scripts/verify-archived-agent-notes.ts
+          node <skill-dir>/scripts/verify-notes.ts
+          # 兼容模式（旧配置可继续单独调用三项脚本）：
+          # node <skill-dir>/scripts/verify-agent-note-tree.ts
+          # node <skill-dir>/scripts/verify-agent-note-format.ts
+          # node <skill-dir>/scripts/verify-archived-agent-notes.ts

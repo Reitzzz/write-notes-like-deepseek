@@ -98,11 +98,9 @@ Status: <状态>
 
 1. **内部语义自检**：落盘前对照 `references/quality-gate.md` 与 `references/prose-checklist.md` 自查动机独立性、真实备选、代价上限与去会话泄露；发现缺口**当场在文件内修好再落盘**，不向用户打印仪式化自检审批模板。
 2. **机械校验（每次新建、修改或归档后必跑）**：
-   根据已加载的 `SKILL.md` 所在目录 `<skill-dir>`，在**宿主项目根目录**执行（宿主已配 `npm run verify-notes` 时可直接调用）：
+   根据已加载的 `SKILL.md` 所在目录 `<skill-dir>`，在**宿主项目根目录**执行（宿主已配 `npm run verify-notes` 时可直接调用；原三项独立脚本 `verify-agent-note-tree.ts` / `verify-agent-note-format.ts` / `verify-archived-agent-notes.ts` 保持兼容）：
    ```sh
-   node "<skill-dir>/scripts/verify-agent-note-tree.ts"
-   node "<skill-dir>/scripts/verify-agent-note-format.ts"
-   node "<skill-dir>/scripts/verify-archived-agent-notes.ts"
+   node "<skill-dir>/scripts/verify-notes.ts" [--json]
    ```
    一键归档命令：
    ```sh

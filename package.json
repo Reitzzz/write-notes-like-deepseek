@@ -9,7 +9,7 @@
     "verify-agent-note-tree": "node scripts/verify-agent-note-tree.ts",
     "verify-agent-note-format": "node scripts/verify-agent-note-format.ts",
     "verify-archived": "node scripts/verify-archived-agent-notes.ts",
-    "verify-notes": "node scripts/verify-agent-note-tree.ts && node scripts/verify-agent-note-format.ts && node scripts/verify-archived-agent-notes.ts",
+    "verify-notes": "node scripts/verify-notes.ts",
     "new-note": "node scripts/new-agent-note.ts",
     "transition-note": "node scripts/transition-agent-note.ts",
     "archive-agent-note": "node scripts/archive-agent-note.ts",
