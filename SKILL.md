@@ -1,24 +1,26 @@
 ---
 name: write-notes-like-deepseek
-description: Use when implementing a non-trivial change (behavior, architecture, cross-file contracts, process/tooling, testing strategy, or on-disk/wire/config formats), superseding an existing technical decision, or writing a postmortem. Records the why, real trade-offs, and verification in docs/decisions/ with script-enforced gates; skips purely mechanical edits, local refactors, and read-only Q&A.
+description: Use when implementing durable engineering decisions that need recorded rationale, trade-offs, or boundaries; updating existing decision notes made inaccurate by changes; or explicitly writing decision/postmortem notes. Routine CRUD, self-evident fixes/refactors, mechanical edits, and ordinary test additions do not create new notes; read-only Q&A writes nothing.
 ---
 
 # Write Notes Like DeepSeek
 
 > 方法提炼自 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的工程实践。宿主项目的 `AGENTS.md` / `CLAUDE.md` 与用户的直接指令优先级**高于本 Skill**。
 
-## 红线：先判写不写，再谈怎么写
+## 红线：先判是否需要笔记，再选同步或新建
+
+Note 记录需要后续维护者遵守的技术决定和约束，不是代码变更流水账。加载本 Skill 不等于必须落盘；按以下顺序判定：
 
 1. **只读咨询不落盘**：用户以疑问句提问、比较技术方案或要求只读评审时，仅回答问题，**不探测建目录，也不创建或修改任何笔记文件**。
-2. **机械或局部改动免写（直接改代码）**：
-   - 排版格式化、错别字、无歧义局部重命名、纯样式微调（不改行为）
-   - 不改行为的依赖小补丁、版本打标（RC / Release tag）
-   - 常规 CRUD、单模块内看 diff 即懂的局部逻辑修补或常规内部重构（无跨文件契约/包边界变化，也未净删暴露面）
-3. **非平凡实施必写**：进入实施或用户明确要求立项/复盘，且改动涉及**可观察行为**、**模块/包架构**、**跨文件契约**、**工具链与流程**、**测试策略**、**落盘/网络/配置格式**，或包含后人仅凭代码与单测无法还原的取舍与退出条件时，必须同步更新或新建 Note。
+2. **实施先同步已有 Note**：若本次改动使相关活跃 Note 中的路径、符号、默认值等事实失真，且核心决定与理由未变，原地修正受影响事实，不新建、不追加流水账。**常规改动免新建不免除此类同步**；核心决定或理由翻转时按第 3 条与 §3 处理。
+3. **有持续决策记录价值才新建**：「非平凡」指本次实施建立、修改或取代需要持续遵守的技术决定或约束，且需要额外保留后人仅凭代码、测试和现有文档不能可靠还原的理由、取舍、兼容/迁移安排、接受的代价、适用边界或重访条件。例如改变兼容承诺、权限或数据一致性保障、模块职责、构建/验证策略，且存在上述记录需求时，才新建 Note；同一决定已有 Note 时优先原地维护，核心决定或理由翻转才另开一篇。
+4. **其余常规改动免新建（直接改代码）**：常规 CRUD、自明的局部修复或内部重构、排版/错别字/无歧义重命名/纯样式微调、无新增决策的小补丁与版本打标、普通回归测试，默认不新建 Note。**是否改变行为、涉及多少文件、增删代码或测试，本身均不足以触发新建**。没有已有 Note 需要同步时，不探测或创建笔记目录。
+
+用户明确要求生成决策笔记、立项文档或复盘文档时，按其请求范围执行，仍遵守宿主规范与写入授权。
 
 ## 0. 目录探测与落盘位置
 
-按以下顺序确定决策目录，禁止默认创建隐藏的 `.agents/` 目录：
+仅在已判定需要新建或同步笔记后，按以下顺序确定决策目录，禁止默认创建隐藏的 `.agents/` 目录：
 
 1. **读宿主规范**：先读工作区根目录的 `AGENTS.md` / `CLAUDE.md` / `CONTRIBUTING.md`。
    - 若明确指定了采用本 Skill 四态结构的目录 → 沿用该路径，运行脚本时设置环境变量 `AGENT_NOTE_ROOT=<该路径>`。
@@ -44,11 +46,11 @@ description: Use when implementing a non-trivial change (behavior, architecture,
 - `feature` — 用户或下游可观察的新能力与非显然产品行为选择
 - `bug-fix` — 缺陷修复，或事故复盘补齐的防线缺口
 - `simplification` — **只删不增**：净删除代码、依赖、配置项、废弃行为或 API 暴露面
-- `architecture` — 源码包拓扑、模块边界、所有权划分（行为不变但重划包/模块边界的重构归此类；常规局部内部重构免写 Note）
+- `architecture` — 源码包拓扑、模块边界、所有权划分（行为不变但重划包/模块边界的重构归此类）
 - `process` — 围绕代码的门禁、构建、发布与协作工作流
 - `testing` — 测试基建、分层与验证策略
 
-> 细判据见 `references/classification.md`。
+> 仅在通过新建判定后选择 class；分类不触发新建。细判据见 `references/classification.md`。
 
 ## 2. 文件格式（门禁脚本逐项核对）
 
@@ -77,7 +79,7 @@ Status: <状态>
 
 ## 3. 动手前检索与生命周期流转
 
-重构或选型前先自行检索历史约束，环境与代码能查明的事实绝不抛给用户：
+已确定需要新建或同步 Note 时，先自行检索历史约束，环境与代码能查明的事实绝不抛给用户：
 
 1. **源码反向锚点（若有）**：顺着核心入口的 `// Note: ... 见 docs/decisions/...` 阅读。
 2. **目录切片与全文检索**：按分类浏览 `docs/decisions/implemented/` 与 `rejected/`，或用 ripgrep 排除 `archived/` 检索：
@@ -87,12 +89,12 @@ Status: <状态>
 3. **就地同步 vs 新建翻转（核心法则）**：
    - **核心理由未变，仅路径/类名/默认参数演进** → **原地修改现有 Note 事实**，保持反映当前代码状态，不新开文件，也不在文末追加更新日志。
    - **核心决定或理由翻转** → **严禁把旧 `## Decision` 改写成反面**；新开一篇并在写前按模块名/关键词当场审计活跃笔记，逐篇归类处理（无关 / 部分重叠互链 / 完全接管后归档或删除 / 过时提案转 `rejected` 或删除）。
-4. **`proposed` → `implemented` 同批改写**：移入 `implemented/<class>/`（文件名日期不变）→ `Status: implemented` → `## Proposal` 改为现在时 `## Decision` → `Acceptance criteria` / `Risks` 折入 `## Consequences`（或 `## Verification`） → 删除计划段落，与代码同批落盘。
+4. **已有 `proposed` → `implemented` 同批改写**：仅流转已有提案，不因普通开发完成新建 Note；移入 `implemented/<class>/`（文件名日期不变）→ `Status: implemented` → `## Proposal` 改为现在时 `## Decision` → `Acceptance criteria` / `Risks` 折入 `## Consequences`（或 `## Verification`） → 删除计划段落，与代码同批落盘。
 5. **取代与归档边界（按约束是否仍在生效判定）**：
    - 凡所有权边界、否定性保证、安全底线、重新引入条件或高危避坑结论**仍在约束当前与未来改动**，必须留在活跃区（保留原篇互链，或在完全接管时一字不漏迁入新篇活跃正文），**严禁把仍在生效的约束塞进日常检索跳过的 `archived/`**。
    - 归档或物理删除前须逐条核清旧约束去向，并排查源码锚点、入站链接、宿主文档与代码调用面，不可凭单次 grep 下结论；仅当旧决定的现行约束已全部失效或已由新篇完整接管、但保留快照对历史考据有价值时，运行 `archive-agent-note.ts` 封印归档（互链写在新笔记）；既无现行约束也无考据价值时，修完入站链接后直接物理删除。详见 `references/when-to-write.md` 与 `references/archiving.md`。
 
-**澄清纪律**：仅当存在实质影响需求、对外契约或高成本取舍的未决问题时，才编号列出并附推荐项一次问清；**目标与方案已明确时直接实施代码与笔记，不搞「落笔前复述求确认」的二次停顿**。
+**澄清纪律**：仅当存在实质影响需求、对外契约或高成本取舍的未决问题时，才编号列出并附推荐项一次问清；**目标与方案已明确时直接实施代码，并按前述判据同步必要笔记，不搞「落笔前复述求确认」的二次停顿**。
 
 ## 4. 落盘前自检与强制门禁校验
 

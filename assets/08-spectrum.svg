@@ -61,17 +61,17 @@
     <text x="62" y="35" fill="#047857" font-size="14" font-weight="800" text-anchor="middle">第 2 档</text>
     <text x="118" y="38" fill="#0f172a" font-size="21" font-weight="800">一个人 + git</text>
 
-    <text x="16" y="112" fill="#0f172a" font-size="16.5" font-weight="800">加一条纪律：代码和笔记同一次提交</text>
+    <text x="16" y="112" fill="#0f172a" font-size="16.5" font-weight="800">加一条纪律：必要笔记与代码同次提交</text>
     <rect x="16" y="134" width="348" height="130" rx="10" fill="#f8fafc" stroke="#a7f3d0" stroke-width="1.2"/>
     <text x="34" y="162" class="code" font-size="13" fill="#334155">commit 8f3a2c1</text>
     <text x="34" y="188" class="code" font-size="13" fill="#64748b">  src/sync/store.ts                | 40 ++</text>
-    <text x="34" y="210" class="code" font-size="13" fill="#047857">  .agents/notes/.../why-sqlite.md  | 12 ++</text>
-    <text x="34" y="232" class="code" font-size="13" fill="#047857">  .agents/notes/.../no-global.md   |  8 +</text>
+    <text x="34" y="210" class="code" font-size="13" fill="#047857">  docs/decisions/.../why-sqlite.md  | 12 ++</text>
+    <text x="34" y="232" class="code" font-size="13" fill="#047857">  docs/decisions/.../no-global.md   |  8 +</text>
 
-    <text x="16" y="300" fill="#047857" font-size="14.5" font-weight="700">代码一动，笔记必须跟着动，不许掉队</text>
+    <text x="16" y="300" fill="#047857" font-size="14.5" font-weight="700">已有笔记失真就同步，有新决策才新建</text>
 
     <rect x="16" y="326" width="348" height="68" rx="10" fill="#f0fdf4" stroke="#a7f3d0" stroke-width="1.2"/>
-    <text x="36" y="368" fill="#047857" font-size="16" font-weight="800">笔记永远不许掉队</text>
+    <text x="36" y="368" fill="#047857" font-size="16" font-weight="800">必要笔记随代码同步</text>
     <circle cx="338" cy="360" r="12" fill="#059669"/>
     <text x="338" y="365" fill="#ffffff" font-size="13" font-weight="800" text-anchor="middle">✓</text>
 
@@ -114,7 +114,7 @@
 
     <text x="16" y="386" fill="#0f172a" font-size="17" font-weight="800">PR 模板加一句</text>
     <rect x="16" y="404" width="348" height="52" rx="10" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.2"/>
-    <text x="32" y="437" fill="#0369a1" font-size="15" font-weight="700">「重要改动必带一篇笔记」</text>
+    <text x="32" y="437" fill="#0369a1" font-size="15" font-weight="700">「必要笔记与代码同批更新」</text>
 
     <text x="16" y="492" fill="#0f172a" font-size="17" font-weight="800">持续集成（CI）跑三条校验</text>
     <rect x="16" y="510" width="156" height="34" rx="8" fill="#f0fdf4" stroke="#a7f3d0" stroke-width="1.2"/>

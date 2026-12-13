@@ -26,6 +26,7 @@
 
   <!-- 标题区 -->
   <text x="60" y="74" fill="#0f172a" font-size="40" font-weight="800">每一步都有人管：方案、落地、归档</text>
+  <text x="60" y="108" fill="#64748b" font-size="18">仅适用于需记录的新决策或已有提案；常规改动免新建</text>
 
   <!-- ========== 卡 1：先写方案稿（蓝） ========== -->
   <g transform="translate(60, 140)">
@@ -73,12 +74,12 @@
   <!-- 卡 1 -> 卡 2 箭头 -->
   <path d="M 464 328 L 494 328" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round" marker-end="url(#ab)"/>
 
-  <!-- ========== 卡 2：代码和笔记一起交（绿） ========== -->
+  <!-- ========== 卡 2：必要笔记与代码同批交（绿） ========== -->
   <g transform="translate(500, 140)">
     <rect x="0" y="0" width="400" height="376" rx="16" fill="#ffffff" stroke="#6ee7b7" stroke-width="2" filter="url(#soft-shadow)"/>
     <circle cx="36" cy="34" r="17" fill="#059669"/>
     <text x="36" y="40" fill="#ffffff" font-size="16" font-weight="800" text-anchor="middle">2</text>
-    <text x="64" y="41" fill="#0f172a" font-size="22" font-weight="800">代码和笔记一起交</text>
+    <text x="64" y="41" fill="#0f172a" font-size="22" font-weight="800">必要笔记与代码同批交</text>
     <rect x="300" y="19" width="76" height="30" rx="15" fill="#f0fdf4" stroke="#059669" stroke-width="1.2"/>
     <text x="338" y="39" fill="#047857" font-size="14.5" font-weight="800" text-anchor="middle">施工时</text>
 
@@ -97,7 +98,7 @@
       <rect x="164" y="52" width="96" height="7" rx="3.5" fill="#334155"/>
       <rect x="164" y="68" width="66" height="7" rx="3.5" fill="#3f4b5f"/>
       <text x="164" y="94" fill="#4ade80" font-size="15" class="code">// Note: 为何选 A</text>
-      <text x="164" y="112" fill="#4ade80" font-size="15" class="code">// 见 .agents/notes/</text>
+      <text x="164" y="112" fill="#4ade80" font-size="15" class="code">// 见 docs/decisions/</text>
       <path d="M 150 100 L 142 100" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" marker-end="url(#ag)"/>
     </g>
 
@@ -109,7 +110,7 @@
 
     <!-- 结论条 -->
     <rect x="24" y="318" width="352" height="42" rx="11" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1.2"/>
-    <text x="200" y="345" fill="#047857" font-size="15" font-weight="700" text-anchor="middle">代码和笔记，缺一个都不算完工</text>
+    <text x="200" y="345" fill="#047857" font-size="15" font-weight="700" text-anchor="middle">需要维护的笔记，与代码同批更新</text>
   </g>
 
   <!-- 卡 2 -> 卡 3 箭头 -->
@@ -161,6 +162,6 @@
   <path d="M 1140 516 V 584 H 260 V 530" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ab)"/>
   <g>
     <rect x="542" y="566" width="316" height="36" rx="18" fill="#ffffff" stroke="#bae6fd" stroke-width="1.4" filter="url(#soft-shadow)"/>
-    <text x="700" y="590" fill="#0369a1" font-size="15" font-weight="700" text-anchor="middle">下一轮改动，回到第 1 步重新写方案稿</text>
+    <text x="700" y="590" fill="#0369a1" font-size="15" font-weight="700" text-anchor="middle">下一项需评审的新决策，回到第 1 步</text>
   </g>
 </svg>
