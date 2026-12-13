@@ -55,9 +55,9 @@
     <text x="28" y="78" fill="#0f172a" font-size="22" font-weight="800">无新增信息，<tspan fill="#dc2626">免新建</tspan></text>
     <text x="28" y="116" fill="#64748b" font-size="15">常规改动直接改代码，无需另开笔记。</text>
     <rect x="24" y="146" width="292" height="42" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="32" y="173" fill="#64748b" font-size="15">改样式</text>
+    <text x="32" y="173" fill="#64748b" font-size="15">改样式、错别字、普通增删改查</text>
     <rect x="24" y="198" width="292" height="42" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
-    <text x="32" y="225" fill="#64748b" font-size="15">普通增删改查</text>
+    <text x="32" y="225" fill="#64748b" font-size="15">自明修复、内部重构、回归测试</text>
     <rect x="24" y="250" width="292" height="42" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2"/>
     <text x="32" y="277" fill="#64748b" font-size="15">打版本号、依赖小补丁</text>
   </g>

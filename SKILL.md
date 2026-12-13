@@ -1,6 +1,6 @@
 ---
 name: write-notes-like-deepseek
-description: Use when implementing durable engineering decisions that need recorded rationale, trade-offs, or boundaries; updating existing decision notes made inaccurate by changes; or explicitly writing decision/postmortem notes. Routine CRUD, self-evident fixes/refactors, mechanical edits, and ordinary test additions do not create new notes; read-only Q&A writes nothing.
+description: Use when planning, implementing, or superseding durable engineering decisions that need recorded rationale, trade-offs, or boundaries — behavior, architecture or module boundaries, cross-file contracts, process/tooling, testing strategy, on-disk/wire/config formats, or rejecting a proposal worth not repeating; when updating existing decision notes made inaccurate by changes; or when explicitly asked to write decision/postmortem notes. Routine CRUD, self-evident fixes/refactors, mechanical edits, and ordinary test additions do not create new notes; read-only Q&A writes nothing.
 ---
 
 # Write Notes Like DeepSeek
@@ -13,7 +13,7 @@ Note 记录需要后续维护者遵守的技术决定和约束，不是代码变
 
 1. **只读咨询不落盘**：用户以疑问句提问、比较技术方案或要求只读评审时，仅回答问题，**不探测建目录，也不创建或修改任何笔记文件**。
 2. **实施先同步已有 Note**：若本次改动使相关活跃 Note 中的路径、符号、默认值等事实失真，且核心决定与理由未变，原地修正受影响事实，不新建、不追加流水账。**常规改动免新建不免除此类同步**；核心决定或理由翻转时按第 3 条与 §3 处理。
-3. **有持续决策记录价值才新建**：「非平凡」指本次实施建立、修改或取代需要持续遵守的技术决定或约束，且需要额外保留后人仅凭代码、测试和现有文档不能可靠还原的理由、取舍、兼容/迁移安排、接受的代价、适用边界或重访条件。例如改变兼容承诺、权限或数据一致性保障、模块职责、构建/验证策略，且存在上述记录需求时，才新建 Note；同一决定已有 Note 时优先原地维护，核心决定或理由翻转才另开一篇。
+3. **有持续决策记录价值才新建**：「非平凡」指本次拟议、实施或取代需要持续遵守的技术决定或约束，且需要额外保留后人仅凭代码、测试和现有文档不能可靠还原的理由、取舍、兼容/迁移安排、接受的代价、适用边界或重访条件。例如改变兼容承诺、权限或数据一致性保障、模块职责、构建/验证策略，或审慎否决了日后易重踩的方案，且存在上述记录需求时，才新建 Note（拟议阶段新建 `proposed/`）；同一决定已有 Note 时优先原地维护，核心决定或理由翻转才另开一篇。
 4. **其余常规改动免新建（直接改代码）**：常规 CRUD、自明的局部修复或内部重构、排版/错别字/无歧义重命名/纯样式微调、无新增决策的小补丁与版本打标、普通回归测试，默认不新建 Note。**是否改变行为、涉及多少文件、增删代码或测试，本身均不足以触发新建**。没有已有 Note 需要同步时，不探测或创建笔记目录。
 
 用户明确要求生成决策笔记、立项文档或复盘文档时，按其请求范围执行，仍遵守宿主规范与写入授权。
